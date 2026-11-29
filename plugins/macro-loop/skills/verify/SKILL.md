@@ -16,7 +16,7 @@ The security review (Claude Code's `/security-review`) runs once per PR, after a
 
 Before the first GitHub call, read `${CLAUDE_PLUGIN_ROOT}/reference/core.md` with the Read tool. Trust, the Issue, the spec and the round come from one command, run in the repo's checkout: `node ${CLAUDE_PLUGIN_ROOT}/scripts/trust.mjs --pr <n>` when there is a PR, which finds the Issue from the PR's body itself, else `node ${CLAUDE_PLUGIN_ROOT}/scripts/trust.mjs --issue <n>`. **Trust and trust.mjs** in `core.md` says what it prints.
 
-When the arguments carry `CI: yes`, a GitHub Actions job runs this and nobody can answer (#346): ask nothing. A step that would ask stops the run instead, saying why, and posts nothing. In step 4 the arguments give both flags, set from `pr.authorTrusted`. Step 9 does not run: the security review stays with a session, `/macro-loop:verify security`.
+When the arguments carry `CI: yes`, a GitHub Actions job runs this and nobody can answer (#346): ask nothing. A missing input records its `skipped:*` label without asking and goes on (ADR-0005). Any other step that would ask stops the run instead, saying why, and posts nothing. In step 4 the arguments give both flags, set from `pr.authorTrusted`. Step 9 does not run: the security review stays with a session, `/macro-loop:verify security`.
 
 ## 1. Find the branch, the PR, the Issue and the spec
 
