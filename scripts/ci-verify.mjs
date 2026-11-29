@@ -23,13 +23,15 @@ export const prompt = (n, authorTrusted) => [
   `Run tests and lint: ${runFlags(authorTrusted)}`,
 ].join('\n')
 
-// PASS passes the check; NEEDS-FIX fails it; no verdict for this head is INCONCLUSIVE and fails it too (#346 D9).
-export function outcome(pr) {
-  const sha = pr.lastVerdictSha
-  const judged = sha && pr.head && (pr.head.startsWith(sha) || sha.startsWith(pr.head))
-  if (!judged) return { code: 1, message: `INCONCLUSIVE: no verdict for ${pr.head}. See the log above.` }
-  if (pr.lastVerdictResult === 'PASS') return { code: 0, message: `PASS (round ${pr.round - 1})` }
-  return { code: 1, message: `${pr.lastVerdictResult ?? 'NEEDS-FIX'} (round ${pr.round - 1}): see the verdict comment on the PR.` }
+// PASS passes the check; NEEDS-FIX fails it (#346 D9). Only a verdict this run posted counts:
+// `before` is the PR as it stood before the run, so an earlier verdict for the same head, such
+// as a session's PASS, cannot pass a run that posted nothing, which is INCONCLUSIVE.
+export function outcome(before, after) {
+  const sha = after.lastVerdictSha
+  const judged = after.round > before.round && sha && after.head && (after.head.startsWith(sha) || sha.startsWith(after.head))
+  if (!judged) return { code: 1, message: `INCONCLUSIVE: this run posted no verdict for ${after.head}. See the log above.` }
+  if (after.lastVerdictResult === 'PASS') return { code: 0, message: `PASS (round ${after.round - 1})` }
+  return { code: 1, message: `${after.lastVerdictResult ?? 'NEEDS-FIX'} (round ${after.round - 1}): see the verdict comment on the PR.` }
 }
 
 const trust = (n) => JSON.parse(execFileSync('node', [resolve(PLUGIN, 'scripts/trust.mjs'), '--pr', String(n)], { cwd: ROOT, encoding: 'utf8' })).pr
@@ -48,7 +50,7 @@ async function main() {
   const options = {
     cwd: ROOT,
     plugins: [{ type: 'local', path: PLUGIN }],
-    // ponytail: no permission prompts on a throwaway runner; the plugin's hooks still deny what they deny.
+    // No permission prompts on a throwaway runner; the plugin's hooks still deny what they deny.
     permissionMode: 'bypassPermissions',
     allowDangerouslySkipPermissions: true,
     disallowedTools: ['AskUserQuestion'],
@@ -59,7 +61,7 @@ async function main() {
     }
     if (m.type === 'result') console.log(`session: ${m.subtype}\n${m.result ?? ''}`)
   }
-  const { code, message } = outcome(trust(n))
+  const { code, message } = outcome(before, trust(n))
   console.log(message)
   return code
 }

@@ -27,13 +27,17 @@ test('#346 AC7: both run flags are yes for a trusted PR author and no otherwise'
   assert.deepEqual(prompt(7, false).split('\n').slice(1), ['CI: yes', 'Run spec commands: no', 'Run tests and lint: no'])
 })
 
-test('#346 AC8: PASS for the head exits 0; NEEDS-FIX, or no verdict for the head, exits non-zero', () => {
-  const pr = (over) => ({ head: 'abc1234def', round: 2, lastVerdictSha: 'abc1234def', lastVerdictResult: 'PASS', ...over })
-  assert.equal(outcome(pr()).code, 0)
-  assert.equal(outcome(pr({ lastVerdictResult: 'NEEDS-FIX' })).code, 1)
-  assert.equal(outcome(pr({ lastVerdictSha: '9999999' })).code, 1)
-  assert.equal(outcome(pr({ lastVerdictSha: null, lastVerdictResult: null, round: 1 })).code, 1)
-  assert.match(outcome(pr({ lastVerdictSha: null })).message, /^INCONCLUSIVE/)
+test('#346 AC8: a PASS this run posted exits 0; NEEDS-FIX, or no new verdict for the head, exits non-zero', () => {
+  const before = { head: 'abc1234def', round: 1, lastVerdictSha: null, lastVerdictResult: null }
+  const after = (over) => ({ head: 'abc1234def', round: 2, lastVerdictSha: 'abc1234def', lastVerdictResult: 'PASS', ...over })
+  assert.equal(outcome(before, after()).code, 0)
+  assert.equal(outcome(before, after({ lastVerdictResult: 'NEEDS-FIX' })).code, 1)
+  assert.equal(outcome(before, after({ lastVerdictSha: '9999999' })).code, 1)
+  assert.equal(outcome(before, before).code, 1)
+  assert.match(outcome(before, before).message, /^INCONCLUSIVE/)
+  // A session's PASS for this head was there before the run, and the run posted nothing.
+  assert.equal(outcome(after(), after()).code, 1)
+  assert.match(outcome(after(), after()).message, /^INCONCLUSIVE/)
 })
 
 test('#346 AC9: without ANTHROPIC_API_KEY the job says it skipped, calls nothing and exits 0', () => {
