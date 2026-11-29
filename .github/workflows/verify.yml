@@ -1,0 +1,33 @@
+name: Verify
+
+# macro-loop's verify in CI (#346). Only when a person asks for it: every run costs API credit.
+# It judges with the base branch's tools, so a PR cannot edit the code that judges it
+# (ADR-0021). pull_request still takes this file from the PR; pull_request_target would hand
+# a fork's PR the secrets, so it is never used.
+on:
+  pull_request:
+    types: [ready_for_review, labeled]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: write
+
+jobs:
+  verify:
+    if: github.event.action == 'ready_for_review' || github.event.label.name == 'verify'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save @anthropic-ai/claude-agent-sdk@0.3.324
+      - run: node scripts/ci-verify.mjs
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}

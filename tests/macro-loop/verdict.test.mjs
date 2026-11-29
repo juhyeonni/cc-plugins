@@ -71,7 +71,8 @@ function ghEnv(gh) {
   writeFileSync(join(tmp, 'bin', 'gh'), STUB)
   chmodSync(join(tmp, 'bin', 'gh'), 0o755)
   writeFileSync(join(tmp, 'stub.json'), JSON.stringify(gh))
-  return { ...process.env, PATH: `${join(tmp, 'bin')}:${dirname(process.execPath)}`, GH_STUB: join(tmp, 'stub.json') }
+  // GITHUB_ACTIONS off: under Actions trust.mjs trusts the list only (ADR-0021), and these stubs answer /user.
+  return { ...process.env, GITHUB_ACTIONS: '', PATH: `${join(tmp, 'bin')}:${dirname(process.execPath)}`, GH_STUB: join(tmp, 'stub.json') }
 }
 
 // Runs the script on report files written to a temp directory. On success `stdout` holds the

@@ -66,13 +66,26 @@ A typical run: `/macro-loop:triage What needs attention?`, then `/macro-loop:gri
 - **Security after a PASS.** The security review runs once per PR, after a PASS, in the background, and posts its own comment; its findings never fail a PR. A PASS PR can merge before it reports, unless `security.waitBeforeMerge` is `true` in `.github/macro-loop.json`. `/macro-loop:verify security` runs it on demand.
 - **Outside tools, unchanged.** `verify` runs Claude Code's bundled `/security-review` as it ships, so its updates reach you. It only diffs against `origin/HEAD`, so a PR based on another branch gets a security comment that says it did not run.
 - **Fresh context, same model.** The `verifier` runs on the session's model in a fresh context that has not seen how the change was written, and is told not to manufacture findings.
-- **Running code.** Each verifier runs in a disposable worktree of its own, never in your checkout, and `verify` asks before it runs a spec's commands, or an untrusted author's tests. No command from an Issue body ever runs.
+- **Running code.** Each verifier runs in a disposable worktree of its own, never in your checkout, and `verify` asks before it runs a spec's commands, or an untrusted author's tests. In CI nobody is asked: a trusted author's PR runs both, any other neither (see **Verify in CI**). No command from an Issue body ever runs.
 - **Read-only before implement.** `triage`, `grilling`, `research`, `ui-placement` and `spec` never change the working tree or run the repo's code in it. Code they need to see run goes to a subagent in a disposable worktree.
 - **Enforced, or followed.** Claude Code enforces two things: the verifier's worktree, which its definition declares, and the permission prompts for commands. Who is trusted, which comment is the spec or a verdict, and the verdict itself are decided in code (`scripts/trust.mjs`, `scripts/verdict.mjs`), the same way on every run, and the plugin's hooks hold the verifiers to their rules (see `hooks/hooks.json`). Every other rule here is an instruction the model follows. Re-tests found those rules followed on Opus, which is evidence, not a guarantee; on Haiku they were often skipped.
 
 ## Claude Ship and Code Review
 
 macro-loop and Claude Code's Code Review judge different things, so use both. macro-loop's `verify` judges a PR against its Issue's acceptance criteria: did the change do what the spec asked. Code Review judges the code itself. Claude Ship can fix and approve a PR; macro-loop, on purpose, only opens drafts and never marks a PR ready or merges it (ADR-0006), so the merge stays a person's decision.
+
+## Verify in CI
+
+This repo can run `verify` from a GitHub Actions job, with no session open: `.github/workflows/verify.yml` runs `scripts/ci-verify.mjs` when a draft PR is marked ready for review, or when you add the label `verify`. It never runs on push, since every run costs API credit. The job posts the same verdict comment a session does, and its check fails on NEEDS-FIX or when no verdict was posted. It judges with the base branch's copy of the script and this plugin, so a PR's own changes to them take effect only once merged.
+
+To set it up:
+
+1. In the Claude Console, make a workspace for CI and set its monthly spend limit, then make an API key in it. The job runs through the Agent SDK, which a Max plan's monthly API credit covers; `claude -p` would count as Claude Code, which it does not.
+2. Add the key as the repository secret `ANTHROPIC_API_KEY`.
+3. List `github-actions[bot]` in `trusted` in `.github/macro-loop.json` on the default branch, together with yourself: in CI only the list is trusted (ADR-0021), and a list that is not empty no longer trusts the repo's owner by default.
+4. Create the label `verify`.
+
+The job runs the spec's commands and the tests only for a PR whose author is trusted, and judges any other PR from its diff. Session `verify` stays for what the job does not do: the security review (`/macro-loop:verify security`), a PR from a fork, which gets no secrets, and a branch with no PR.
 
 ## Recommended
 

@@ -23,7 +23,7 @@ if (r.stderr) process.stderr.write(r.stderr)
 process.exit(r.code ?? 0)
 `
 
-function run(responses, args = [], { workingTreeConfig } = {}) {
+function run(responses, args = [], { workingTreeConfig, ci } = {}) {
   const tmp = mkdtempSync(join(tmpdir(), 'trust-'))
   mkdirSync(join(tmp, 'bin'))
   writeFileSync(join(tmp, 'bin', 'gh'), STUB)
@@ -32,7 +32,7 @@ function run(responses, args = [], { workingTreeConfig } = {}) {
   const cwd = join(tmp, 'checkout')
   mkdirSync(join(cwd, '.github'), { recursive: true })
   if (workingTreeConfig) writeFileSync(join(cwd, '.github', 'macro-loop.json'), JSON.stringify(workingTreeConfig))
-  const env = { PATH: `${join(tmp, 'bin')}:${dirname(process.execPath)}`, GH_STUB: join(tmp, 'stub.json'), GH_LOG: join(tmp, 'calls.log') }
+  const env = { PATH: `${join(tmp, 'bin')}:${dirname(process.execPath)}`, GH_STUB: join(tmp, 'stub.json'), GH_LOG: join(tmp, 'calls.log'), ...(ci ? { GITHUB_ACTIONS: 'true' } : {}) }
   writeFileSync(env.GH_LOG, '')
   const r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd, env, encoding: 'utf8' })
   return { ...r, calls: readFileSync(env.GH_LOG, 'utf8').split('\n').filter(Boolean), out: r.status === 0 ? JSON.parse(r.stdout) : null }
@@ -70,6 +70,35 @@ test('trusted: a list in the working tree or on another branch has no effect', (
   // The config is read once, through the contents API with no ref: the default branch.
   assert.deepEqual(r.calls.filter((c) => c.includes('macro-loop.json')), [CONFIG])
   assert.equal(r.calls.some((c) => /ref=/.test(c)), false)
+})
+
+// In a GitHub Actions job nobody runs the skill (#346, ADR-0021).
+test('#346 AC3: under GitHub Actions there is no /user call, and trusted is the config list only', () => {
+  const { 'api user': _, ...noUser } = base({ [CONFIG]: contents({ trusted: ['Alice', 'github-actions[bot]'] }) })
+  const r = run(noUser, [], { ci: true })
+  assert.equal(r.status, 0, r.stderr)
+  assert.deepEqual(r.out.trusted, ['alice', 'github-actions[bot]'])
+  assert.equal(r.calls.includes('api user'), false)
+  // No list: no owner fallback either, so nothing is trusted.
+  const { 'api user': __, ...empty } = base()
+  assert.deepEqual(run(empty, [], { ci: true }).out.trusted, [])
+})
+
+test('#346 AC4: outside GitHub Actions, the person running it, the list, or the owner without a list (guards existing behavior)', () => {
+  assert.deepEqual(run(base({ [CONFIG]: contents({ trusted: ['Alice'] }) })).out.trusted, ['carol', 'alice'])
+  assert.deepEqual(run(base()).out.trusted, ['carol', 'juhyeonni'])
+})
+
+test('#346 AC5: a verdict by github-actions[bot] counts as a round only when the list holds that login (guards existing behavior)', () => {
+  const responses = (trusted) => base({
+    [CONFIG]: contents({ trusted }),
+    'api repos/{owner}/{repo}/pulls/3': { stdout: { user: { login: 'juhyeonni' }, head: { sha: 'abc123' }, base: { ref: 'main' } } },
+    'api --paginate --slurp repos/{owner}/{repo}/issues/3/comments': { stdout: [[comment(20, 'github-actions[bot]', '<!-- macro-loop:verify round=1 sha=abc123 -->\n## Verify: PASS')]] },
+  })
+  const listed = run(responses(['juhyeonni', 'github-actions[bot]']), ['--pr', '3']).out.pr
+  assert.deepEqual([listed.lastVerdict, listed.round], [20, 2])
+  const unlisted = run(responses(['juhyeonni']), ['--pr', '3']).out.pr
+  assert.deepEqual([unlisted.lastVerdict, unlisted.round], [null, 1])
 })
 
 test('config: a key the file sets overrides the template; the rest keeps the template', () => {

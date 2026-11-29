@@ -1,0 +1,74 @@
+// Runs macro-loop's verify from a GitHub Actions job (#346). It goes through the Agent SDK,
+// which the Max plan's monthly API credit covers, and not `claude -p`, which it does not.
+// The job's result is the PR's trusted verify comment for the head, read back through trust.mjs.
+import { execFileSync } from 'node:child_process'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+const ROOT = resolve(import.meta.dirname, '..')
+const PLUGIN = resolve(ROOT, 'plugins/macro-loop')
+
+// A PR from a fork gets no secrets: nothing to run with, and nothing failed.
+export const skipReason = (env) => env.ANTHROPIC_API_KEY
+  ? null
+  : 'Skipped: no ANTHROPIC_API_KEY, as on a PR from a fork, which gets no secrets. Verify it from a session with /macro-loop:verify.'
+
+// The policy that replaces verify's question (#346 D4): a trusted author's PR runs both, any other neither.
+export const runFlags = (authorTrusted) => (authorTrusted ? 'yes' : 'no')
+
+export const prompt = (n, authorTrusted) => [
+  `/macro-loop:verify PR #${n}, branch pr-${n}`,
+  'CI: yes',
+  `Run spec commands: ${runFlags(authorTrusted)}`,
+  `Run tests and lint: ${runFlags(authorTrusted)}`,
+].join('\n')
+
+// PASS passes the check; NEEDS-FIX fails it (#346 D9). Only a verdict this run posted counts:
+// `before` is the PR as it stood before the run, so an earlier verdict for the same head, such
+// as a session's PASS, cannot pass a run that posted nothing, which is INCONCLUSIVE.
+export function outcome(before, after) {
+  const sha = after.lastVerdictSha
+  const judged = after.round > before.round && sha && after.head && (after.head.startsWith(sha) || sha.startsWith(after.head))
+  if (!judged) return { code: 1, message: `INCONCLUSIVE: this run posted no verdict for ${after.head}. See the log above.` }
+  if (after.lastVerdictResult === 'PASS') return { code: 0, message: `PASS (round ${after.round - 1})` }
+  return { code: 1, message: `${after.lastVerdictResult ?? 'NEEDS-FIX'} (round ${after.round - 1}): see the verdict comment on the PR.` }
+}
+
+const trust = (n) => JSON.parse(execFileSync('node', [resolve(PLUGIN, 'scripts/trust.mjs'), '--pr', String(n)], { cwd: ROOT, encoding: 'utf8' })).pr
+
+async function main() {
+  const reason = skipReason(process.env)
+  if (reason) {
+    console.log(reason)
+    return 0
+  }
+  const n = Number(process.env.PR_NUMBER)
+  if (!Number.isInteger(n) || n < 1) throw new Error(`PR_NUMBER must be a PR number, got ${process.env.PR_NUMBER}`)
+  const before = trust(n)
+  execFileSync('git', ['fetch', 'origin', `+refs/pull/${n}/head:refs/heads/pr-${n}`], { cwd: ROOT, stdio: 'inherit' })
+  const { query } = await import('@anthropic-ai/claude-agent-sdk')
+  const options = {
+    cwd: ROOT,
+    plugins: [{ type: 'local', path: PLUGIN }],
+    // No permission prompts on a throwaway runner; the plugin's hooks still deny what they deny.
+    permissionMode: 'bypassPermissions',
+    allowDangerouslySkipPermissions: true,
+    disallowedTools: ['AskUserQuestion'],
+  }
+  for await (const m of query({ prompt: prompt(n, before.authorTrusted), options })) {
+    if (m.type === 'assistant') {
+      for (const b of m.message?.content ?? []) if (b.type === 'tool_use') console.log(`tool: ${b.name}${b.input?.subagent_type ? ` ${b.input.subagent_type}` : ''}`)
+    }
+    if (m.type === 'result') console.log(`session: ${m.subtype}\n${m.result ?? ''}`)
+  }
+  const { code, message } = outcome(before, trust(n))
+  console.log(message)
+  return code
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().then((code) => process.exit(code), (e) => {
+    console.error(e.message)
+    process.exit(1)
+  })
+}

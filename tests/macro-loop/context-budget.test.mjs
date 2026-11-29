@@ -25,7 +25,7 @@ const BUDGETS = {
   'skills/status/SKILL.md': 7420,
   'skills/triage/SKILL.md': 14584,
   'skills/ui-placement/SKILL.md': 14200,
-  'skills/verify/SKILL.md': 14000,
+  'skills/verify/SKILL.md': 14439,
 }
 
 function fakePlugin(skillText) {

@@ -96,12 +96,14 @@ export function trustContext() {
     if (!Number.isInteger(v) || v < 1) throw new Error(`\`goal.${key}\` in .github/macro-loop.json must be a positive integer`)
   }
   if (typeof config.security?.waitBeforeMerge !== 'boolean') throw new Error('`security.waitBeforeMerge` in .github/macro-loop.json must be true or false')
-  const me = api(['user']).login
   const repo = api(['repos/{owner}/{repo}'])
+  // In a GitHub Actions job nobody runs the skill, and the job's token cannot read /user:
+  // only the list counts (ADR-0021, #346).
+  const context = (logins) => ({ configFile: file !== null, config, trusted: [...new Set(logins.map(lower))], defaultBranch: repo.default_branch })
+  if (process.env.GITHUB_ACTIONS === 'true') return context(config.trusted)
   // Who is trusted (reference/github.md): you, plus the list, or without one the owner when a person owns the repo.
   const others = config.trusted.length > 0 ? config.trusted : repo.owner.type === 'User' ? [repo.owner.login] : []
-  const trusted = [...new Set([me, ...others].map(lower))]
-  return { configFile: file !== null, config, trusted, defaultBranch: repo.default_branch }
+  return context([api(['user']).login, ...others])
 }
 
 const trustedMarked = (comments, trusted, marker) =>
