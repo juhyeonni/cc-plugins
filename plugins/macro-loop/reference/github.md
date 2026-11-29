@@ -87,7 +87,7 @@ When a marker counts is in **Trust and trust.mjs** in `core.md`: a comment that 
 
 The trusted authors, whose spec and verdict comments count and whose `check: cmd` commands `verify` may run after asking, are:
 
-- **You:** the person running the skill.
+- **You:** the person running the skill. In a GitHub Actions job nobody is, and only the list counts (ADR-0021).
 - **The `trusted` list** in `.github/macro-loop.json` on the default branch, if the file sets it (see **Configuration** in `workflow.md`).
 - **Without a list, the repo's owner,** when the owner is a person rather than an organization.
 

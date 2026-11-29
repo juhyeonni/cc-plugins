@@ -74,6 +74,19 @@ A typical run: `/macro-loop:triage What needs attention?`, then `/macro-loop:gri
 
 macro-loop and Claude Code's Code Review judge different things, so use both. macro-loop's `verify` judges a PR against its Issue's acceptance criteria: did the change do what the spec asked. Code Review judges the code itself. Claude Ship can fix and approve a PR; macro-loop, on purpose, only opens drafts and never marks a PR ready or merges it (ADR-0006), so the merge stays a person's decision.
 
+## Verify in CI
+
+This repo can run `verify` from a GitHub Actions job, with no session open: `.github/workflows/verify.yml` runs `scripts/ci-verify.mjs` when a draft PR is marked ready for review, or when you add the label `verify`. It never runs on push, since every run costs API credit. The job posts the same verdict comment a session does, and its check fails on NEEDS-FIX or when no verdict was posted.
+
+To set it up:
+
+1. In the Claude Console, make a workspace for CI and set its monthly spend limit, then make an API key in it. The job runs through the Agent SDK, which a Max plan's monthly API credit covers; `claude -p` would count as Claude Code, which it does not.
+2. Add the key as the repository secret `ANTHROPIC_API_KEY`.
+3. List `github-actions[bot]` in `trusted` in `.github/macro-loop.json` on the default branch, together with yourself: in CI only the list is trusted (ADR-0021), and a list that is not empty no longer trusts the repo's owner by default.
+4. Create the label `verify`.
+
+The job runs the spec's commands and the tests only for a PR whose author is trusted, and judges any other PR from its diff. Session `verify` stays for what the job does not do: the security review (`/macro-loop:verify security`), a PR from a fork, which gets no secrets, and a branch with no PR.
+
 ## Recommended
 
 Install the `security-guidance` plugin as well. It checks code for security problems while it is written, before `verify`'s review of the finished diff. Put any security rules of your own in that plugin's settings file, not in macro-loop.
