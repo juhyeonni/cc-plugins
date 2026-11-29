@@ -59,7 +59,9 @@ async function main() {
     if (m.type === 'assistant') {
       for (const b of m.message?.content ?? []) if (b.type === 'tool_use') console.log(`tool: ${b.name}${b.input?.subagent_type ? ` ${b.input.subagent_type}` : ''}`)
     }
-    if (m.type === 'result') console.log(`session: ${m.subtype}\n${m.result ?? ''}`)
+    // Which credential paid, and how much: the log is where a person checks the bill against.
+    if (m.type === 'system' && m.subtype === 'init') console.log(`auth: ${m.apiKeySource}, model: ${m.model}`)
+    if (m.type === 'result') console.log(`session: ${m.subtype}, cost: $${m.total_cost_usd?.toFixed(2)}\n${m.result ?? ''}`)
   }
   const { code, message } = outcome(before, trust(n))
   console.log(message)
