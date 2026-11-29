@@ -20,6 +20,14 @@ test('#346 AC2: the workflow uses pull_request, never pull_request_target', () =
   assert.doesNotMatch(WORKFLOW, /^\s*pull_request_target:/m)
 })
 
+test('#346 AC14: the workflow checks out the base commit, so ci-verify.mjs and the plugin are the base\'s', () => {
+  const checkout = WORKFLOW.indexOf('actions/checkout@')
+  const run = WORKFLOW.indexOf('node scripts/ci-verify.mjs')
+  assert.ok(checkout >= 0 && run > checkout)
+  assert.match(WORKFLOW.slice(checkout, run), /^ {10}ref: \$\{\{ github\.event\.pull_request\.base\.sha \}\}$/m)
+  assert.equal(WORKFLOW.match(/actions\/checkout@/g).length, 1)
+})
+
 test('#346 AC7: both run flags are yes for a trusted PR author and no otherwise', () => {
   assert.equal(runFlags(true), 'yes')
   assert.equal(runFlags(false), 'no')

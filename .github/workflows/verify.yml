@@ -1,7 +1,9 @@
 name: Verify
 
 # macro-loop's verify in CI (#346). Only when a person asks for it: every run costs API credit.
-# Never pull_request_target, which would run the PR's code with the secrets.
+# It judges with the base branch's tools, so a PR cannot edit the code that judges it
+# (ADR-0021). pull_request still takes this file from the PR; pull_request_target would hand
+# a fork's PR the secrets, so it is never used.
 on:
   pull_request:
     types: [ready_for_review, labeled]
@@ -18,6 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.base.sha }}
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
