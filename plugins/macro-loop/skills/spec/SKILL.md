@@ -117,7 +117,7 @@ Read the Issue's pinned comment (see `github.md`).
 
 ### 8. Update the state
 
-If its state label is `needs-info` or `needs-decision`, offer to replace it with `ready-for-agent`, and do so if the user agrees. Leave any other state as it is.
+If the Issue's state label is `needs-info` or `needs-decision`, offer to replace it with `ready-for-agent`, and do so on a yes. Leave any other state as it is.
 
 ### 9. Report
 
