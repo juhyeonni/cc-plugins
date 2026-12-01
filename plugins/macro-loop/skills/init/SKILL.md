@@ -6,20 +6,18 @@ disable-model-invocation: true
 
 # Init
 
-Set up the repo so the other skills have their labels, Issue templates and config. This is optional: without it the skills use the default labels, and a missing label is created the first time a skill adds it to an Issue.
-
-This is a prompt-driven setup, not a script. Explore, present what you found, confirm with the user, then write.
+Set up the repo so the other skills have their labels, Issue templates and config.
 
 Before the first GitHub call, read `${CLAUDE_PLUGIN_ROOT}/reference/core.md` with the Read tool. Then run `node ${CLAUDE_PLUGIN_ROOT}/scripts/trust.mjs` in the repo's checkout. **Trust and trust.mjs** in `core.md` says what it prints.
 
 ## 1. Explore
 
-Look at the repo's starting state; don't assume:
+Look at the repo's starting state:
 
 - `git remote -v`: is this a GitHub repo, and which one? Is its owner a person or an organization?
 - The repo's existing labels (see `github.md`).
 - `.github/ISSUE_TEMPLATE/`: which templates exist?
-- `docs/adr/` (or the ADR directory the repo uses), `CLAUDE.md` and `AGENTS.md`: does the repo have ADRs, and does the file it uses point to them?
+- `docs/adr/` (or the ADR directory the repo uses), `CLAUDE.md` and `AGENTS.md`: does the repo have ADRs, and does the file it uses point to them? Tracked paths naming `adr` or `decision` elsewhere? ADR files with no `Status: Accepted` line?
 - `.github/macro-loop.json`: `configFile` in the trust command's output says whether the default branch has it, and `config.labels`, against [the template](templates/macro-loop.json), shows which labels it renames.
 
 ## 2. Present and ask, one section at a time
@@ -49,7 +47,7 @@ When the config file renames a label, create the renamed label with the color of
 
 The file's `trusted` list names whose spec and verdict comments count, and whose `check: cmd` commands `verify` may run after asking (see **Who is trusted** in `github.md`). On a repo owned by a person, recommend leaving it empty. On an organization's repo, ask which logins to trust and fill them in.
 
-**D. Standing decisions.** With ADRs (default `docs/adr/`) and no pointer, propose one line in the `CLAUDE.md` or `AGENTS.md` the repo uses saying where the ADRs are; if neither file exists, ask before creating `CLAUDE.md`. With no ADRs, do nothing: no pointer and no directory, since the first ADR a `spec` promotes creates both. There is no config key for the path.
+**D. Standing decisions.** With ADRs (default `docs/adr/`) and no pointer, propose one line in the `CLAUDE.md` or `AGENTS.md` the repo uses saying where the ADRs are; if neither file exists, ask before creating `CLAUDE.md`. For records elsewhere, the pointer names their directory or index file. List ADRs with no `Status: Accepted` line (none binds) and propose adding it to each the person confirms is in force. With no ADRs, do nothing: no pointer and no directory, since the first ADR a `spec` promotes creates both. There is no config key for the path.
 
 ## 3. Confirm and write
 

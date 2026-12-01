@@ -132,7 +132,7 @@ PR: <number, or none>
 Verdict: <PASS | NEEDS-FIX round N, or none>
 Held: <queue ids that hold it, spec not approved, or none>
 Waits for: <#m, the open Issues it is blocked by, or none>
-Warning: <k> of <n> criteria have a runnable check   (only when spec-check.mjs printed fewRunnable)
+Warning: <k> of <n> criteria have a runnable check; No Accepted ADR read in <path>; found: <paths>   (each part only when spec showed it)
 Decisions settled without the person:
 - <decision> · <reason> · <source>
 ```
