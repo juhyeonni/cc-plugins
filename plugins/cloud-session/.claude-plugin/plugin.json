@@ -1,0 +1,20 @@
+{
+  "name": "cloud-session",
+  "displayName": "Cloud Session",
+  "version": "0.1.0",
+  "description": "Drive a Claude Code cloud session from your local session: create it with a task, send follow-ups, wait for its next reply, question or permission prompt without polling, answer with the choice you give, and read its result. Answers are always yours; the agent never picks one. Replies and prompts are read from the session page through Claude in Chrome; long results come back as a GitHub comment marked with a per-task nonce.",
+  "requirements": "Claude Code CLI 2.1.333+ / Claude in Chrome / gh CLI",
+  "author": {
+    "name": "Juhyeon Lee",
+    "email": "l.juhyeonni@gmail.com"
+  },
+  "homepage": "https://github.com/juhyeonni/cc-plugins/tree/main/plugins/cloud-session",
+  "license": "MIT",
+  "keywords": [
+    "cloud",
+    "claude-code",
+    "remote",
+    "orchestration",
+    "chrome"
+  ]
+}

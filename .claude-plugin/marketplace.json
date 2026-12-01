@@ -20,6 +20,11 @@
       "description": "Ask for the missing inputs first, then write the draft. Writing fails on missing input, not on prose skill — so this diagnoses seven slots (deliverable, outcome, audience, key sentence, evidence, ask, constraints), asks at most four questions per round through AskUserQuestion, declares the one-line BLUF and a length budget before drafting, then writes conclusion-first (C-C-C) with a pre-submit self-check. Covers Slack/chat messages, GitHub issues, PR descriptions, emails, design docs, bug reports, and papers."
     },
     {
+      "name": "cloud-session",
+      "source": "./plugins/cloud-session",
+      "description": "Drive a Claude Code cloud session from your local session: create it with a task, send follow-ups, wait for its next reply, question or permission prompt without polling, answer with the choice you give, and read its result. Answers are always yours; the agent never picks one. Replies and prompts are read from the session page through Claude in Chrome; long results come back as a GitHub comment marked with a per-task nonce."
+    },
+    {
       "name": "macro-loop",
       "source": "./plugins/macro-loop",
       "description": "A regular routine for AI-assisted development on GitHub Issues: triage, grill, spec, implement, open a PR, and verify in a fresh context. Each stage can be the entry point; a missing input warns instead of blocking, and a skipped stage is recorded on the Issue as a skipped:* label so it can be counted later. Works in local and cloud Claude Code sessions through the GitHub REST API. Skills are forked from mattpocock/skills (MIT)."
