@@ -38,7 +38,7 @@ If the change is small (see **Short route** in `workflow.md`), propose the short
 
 Explore the codebase enough to make the criteria concrete: what exists today, where the change can be tested (prefer existing seams, and the highest one that works), and which commands the repo uses to test and lint. If the repo has a glossary, use its vocabulary.
 
-Standing decisions are ADR files: the path is the one the repo's `CLAUDE.md` (or `AGENTS.md`) points to, else `docs/adr/`. Read the ones with `Status: Accepted` from `origin/<default>` (only Accepted binds); skip quietly when there are none. Cite the ADRs a decision relies on. When the Issue conflicts with an Accepted ADR, stop and ask the user whether the task or the decision changes before drafting.
+Standing decisions are ADR files: the path is the one the repo's `CLAUDE.md` (or `AGENTS.md`) points to, else `docs/adr/`. Read the ones with `Status: Accepted` from `origin/<default>` (only Accepted binds). If none is, but `git ls-tree -r --name-only origin/<default>` lists paths naming `adr` or `decision`, say so in one line with the draft, naming them and the path read (unattended: the record's `Warning:`). Cite the ADRs a decision relies on. When the Issue conflicts with an Accepted ADR, stop and ask the user whether the task or the decision changes before drafting.
 
 "Today" means the default branch. Run `git fetch origin <default>` and read with `git show origin/<default>:<path>`. If another branch is checked out, say so: its unmerged changes are not today's behavior, and a criterion must not depend on them.
 
@@ -106,7 +106,7 @@ Show the draft with any gap left, and let the user edit it. Unattended, publish 
 The existing spec is the comment whose id is `issue.spec` in the trust command's output.
 
 - **None:** post the draft as a new comment on the Issue.
-- **One exists:** show its URL, then edit it in place; never post a second spec. Mark each changed item `(changed: <reason>)`. GitHub keeps the edit history.
+- **One exists:** show its URL, then edit it in place; never post a second spec. Mark each changed item `(changed: <reason>)`.
 
 ### 7. Pin
 
@@ -115,11 +115,9 @@ Read the Issue's pinned comment (see `github.md`).
 - Nothing is pinned, or the spec already is: pin the spec.
 - Another comment is pinned: warn that pinning the spec will unpin it, and pin only if the user agrees.
 
-The pin is for people. Skills find the spec by its marker, never by the pin.
-
 ### 8. Update the state
 
-A published spec means the Issue is clear enough to implement. If its state label is `needs-info` or `needs-decision`, offer to replace it with `ready-for-agent`, and do so if the user agrees. Leave any other state as it is.
+If its state label is `needs-info` or `needs-decision`, offer to replace it with `ready-for-agent`, and do so if the user agrees. Leave any other state as it is.
 
 ### 9. Report
 
