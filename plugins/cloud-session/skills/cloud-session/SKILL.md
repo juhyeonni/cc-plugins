@@ -29,40 +29,50 @@ A question or permission prompt in the cloud session is the person's decision. C
 Waits for the next event without sleeping or polling.
 
 1. Open the URL in a new Chrome tab (load the claude-in-chrome tools first, in one ToolSearch call).
-2. Read the page once (`read_page` / `find`) and note the selectors for: Claude's reply messages (not the person's messages: the task prompt's own text would match otherwise), a question's options, a permission prompt's buttons, and what marks the session busy (for example a stop button). Do not assume them from memory; the page changes.
-3. Run this in `javascript_tool`, with those selectors filled in. It resolves on the first change, or after 25 s with `timeout`:
+2. Check that the selectors below still match the page (`javascript_tool`, count each). They were read off the session page; if one matches nothing where it should, read the page (`read_page` / `find`) and use what it has now:
+   - `reply`: Claude's reply messages, never the person's (the task prompt's own text would match otherwise).
+   - `card`: a pending question or permission prompt. An answered one leaves the page.
+   - `option`: an answer option inside a question card; a card without one is a permission prompt.
+   - `busy`: present only while a turn is running.
+3. Keep `seen`, the number of Claude replies already handled: 0 after create, and the `seen` each watch returns after that. Tool calls run one after another, so a reply can arrive between two watches; `seen` is what keeps it from being missed.
+4. Run this in `javascript_tool` with `SEEN` filled in. It checks the page at once, then on every change, and resolves with the first of: a pending card, a finished reply (the turn is no longer busy), `idle` (a turn ran and ended without a reply), or `timeout` after 25 s:
 
    ```js
-   new Promise((resolve) => {
-     const S = { reply: '<reply selector>', question: '<question selector>', permission: '<permission selector>', busy: '<busy selector>' }
+   await new Promise((resolve) => {
+     const SEEN = 0
+     const S = { reply: '[data-testid=assistant-message]', card: '[data-approval-card-root]', option: '[data-question-answer]', busy: '[data-testid=code-working-line][data-turn-working=true]' }
      const replies = () => document.querySelectorAll(S.reply)
-     const start = replies().length
-     const done = (r) => { obs.disconnect(); clearTimeout(t); resolve(r) }
+     let wasBusy = false
+     const done = (r) => { obs.disconnect(); clearTimeout(t); resolve({ ...r, seen: replies().length }) }
      const check = () => {
-       if (document.querySelector(S.permission)) return done({ kind: 'permission', text: document.querySelector(S.permission).innerText })
-       if (document.querySelector(S.question)) return done({ kind: 'question', text: document.querySelector(S.question).innerText })
-       if (replies().length > start) return done({ kind: 'reply', text: [...replies()].at(-1).innerText })
-       if (!document.querySelector(S.busy)) return done({ kind: 'idle' })
+       const card = document.querySelector(S.card)
+       if (card) return done({ kind: card.querySelector(S.option) ? 'question' : 'permission', text: card.innerText })
+       if (document.querySelector(S.busy)) return void (wasBusy = true)
+       if (replies().length > SEEN) return done({ kind: 'reply', text: [...replies()].at(-1).innerText })
+       if (wasBusy) return done({ kind: 'idle' })
      }
      const obs = new MutationObserver(check)
-     obs.observe(document.body, { childList: true, subtree: true, characterData: true })
+     obs.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-turn-working'] })
      const t = setTimeout(() => done({ kind: 'timeout' }), 25000)
+     check()
    })
    ```
 
-4. On `timeout`, run it again. On `question` or `permission`, show the text and options to the person and go to answer.
+5. On `timeout`, run it again with the same `SEEN`. On `reply`, keep the returned `seen`. On `question` or `permission`, show the text and options to the person and go to answer.
 
 ## send
 
-Only when the session is idle. If watch last returned `question` or `permission`, or the page shows one now, do not send: a follow-up does not answer a prompt, it only queues as a chat message. Say so and go to answer.
+Only when the session is idle. If watch last returned `question` or `permission`, or the page has a `card` now, do not send: a follow-up does not answer a prompt, it only queues as a chat message. Say so and go to answer.
 
-Otherwise: `claude -p "<message>" --cloud <session id>`, then watch.
+Otherwise: `claude -p "<message>" --cloud <session id>`, then watch with the `seen` you kept.
 
 ## answer
 
 1. Take the option or button the person named. If they named none, ask them; see the rule above.
-2. Find exactly that element on the page (`find` by its visible text) and click it. If no element matches the person's words, or more than one does, show what the page offers and ask again.
-3. Watch for what comes next.
+2. In the pending card, find exactly that option or button by its visible text. If none matches the person's words, or more than one does, show what the card offers and ask again.
+3. A question card comes with its first option already selected. Select the named option, then press the card's submit button. Never press submit without selecting the named option first: it would send the preselected one.
+4. A permission card: click the named button.
+5. Watch for what comes next.
 
 ## result
 
