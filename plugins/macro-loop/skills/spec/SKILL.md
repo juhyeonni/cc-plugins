@@ -38,7 +38,7 @@ If the change is small (see **Short route** in `workflow.md`), propose the short
 
 Explore the codebase enough to make the criteria concrete: what exists today, where the change can be tested (prefer existing seams, and the highest one that works), and which commands the repo uses to test and lint. If the repo has a glossary, use its vocabulary.
 
-Standing decisions are ADR files: the path is the one the repo's `CLAUDE.md` (or `AGENTS.md`) points to, else `docs/adr/`. Read the ones with `Status: Accepted` from `origin/<default>` (only Accepted binds). If none is, but `git ls-tree -r --name-only origin/<default>` lists paths naming `adr` or `decision`, say so in one line with the draft, naming them and the path read (unattended: the record's `Warning:`). Cite the ADRs a decision relies on. When the Issue conflicts with an Accepted ADR, stop and ask the user whether the task or the decision changes before drafting.
+Standing decisions are ADR files: the path is the one the repo's `CLAUDE.md` (or `AGENTS.md`) points to, else `docs/adr/`. Only those with `Status: Accepted` on `origin/<default>` bind. If none does, but `git ls-tree -r --name-only origin/<default>` lists paths naming `adr` or `decision`, show above the draft `No Accepted ADR read in <path>; found: <paths>` (unattended: the record's `Warning:`). Else, say nothing. Cite the ADRs a decision relies on. When the Issue conflicts with an Accepted ADR, stop and ask whether the task or the decision changes, before drafting.
 
 "Today" means the default branch. Run `git fetch origin <default>` and read with `git show origin/<default>:<path>`. If another branch is checked out, say so: its unmerged changes are not today's behavior, and a criterion must not depend on them.
 
