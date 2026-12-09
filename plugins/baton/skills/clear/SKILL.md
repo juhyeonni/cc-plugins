@@ -1,13 +1,13 @@
 ---
 name: clear
-description: Delete handoff files written by /baton:handoff. Use when the user says "clear handoffs", "delete the handoff", "핸드오프 지워줘", "핸드오프 정리", or types /baton:clear.
+description: Delete handoff files written by /baton:handoff. Use for "clear handoffs", "핸드오프 지워줘", "핸드오프 정리", or /baton:clear.
 ---
 
 # Clear
 
-Delete handoff files. Only `*.md` files in `<dir>`, from `echo "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/handoffs/$(basename "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || echo /_nogit/x)")")"`.
+Delete handoff files, only `*.md` in `<dir>`: `node ${CLAUDE_PLUGIN_ROOT}/scripts/handoff-dir.mjs`.
 
-1. If the user named a file or said "all", that is the target. Otherwise list the candidates (newest first, with each title line) and ask which to delete (AskUserQuestion; options: the newest, all, or cancel).
-2. Before deleting, show the exact paths. Delete only after the user confirms, unless they already named those paths or said "all".
-3. Delete with `rm` on those paths only. Never use a glob outside `<dir>/*.md`. Remove `<dir>` if it is now empty.
-4. Report what was deleted. If nothing matched, say so.
+1. Target: the file the user named, or all if they said "all". Otherwise list candidates (newest first, with title line) and ask which (AskUserQuestion: newest, all, cancel).
+2. Show the exact paths. Delete only after confirmation, unless the user already named them or said "all".
+3. `rm` those paths only; never glob outside `<dir>/*.md`. Remove `<dir>` if empty.
+4. Report what was deleted, or that nothing matched.
