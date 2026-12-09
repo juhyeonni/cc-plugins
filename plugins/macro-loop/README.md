@@ -51,6 +51,7 @@ A typical run: `/macro-loop:triage What needs attention?`, then `/macro-loop:gri
 | `scripts/execute.mjs` | Picks the Issues `execute` runs and the stage each starts at, and renders its report. |
 | `workflows/execute-run.js` | The saved workflow `execute` runs: implement, open-pr and verify for each Issue, at its own pace. It posts no verdict. |
 | `hooks/hooks.json` | Holds the verifiers and the security reviewer to their rules with `scripts/verifier-flags.mjs` (Agent calls), `scripts/verifier-worktree.mjs` (Bash calls) and `scripts/verifier-report.mjs` and `scripts/verifier-cleanup.mjs` (a verifier's stop), and sends a Bash call that reads the plugin's own files back to the Read or Glob tool with `scripts/plugin-reads.mjs`; each script's header says what it does. Every other call passes through unchanged. |
+| `hooks/mod.mjs`, `hooks/band.mjs` | The [band](BAND.md): a row above the prompt for each Issue the session worked on. It only observes. |
 | `reference/github.md` | GitHub REST calls, markers, and which comments are trusted. |
 | `reference/workflow.md` | Labels, config, the warn-and-record rule, and what to do without an Issue. |
 | `reference/core.md` | The rules every skill reads first: REST only, bodies through a file, when a post counts, trust and what `trust.mjs` prints, untrusted text. |
@@ -95,6 +96,7 @@ Install the `security-guidance` plugin as well. It checks code for security prob
 
 - A GitHub repository, and the `gh` CLI signed in to it.
 - Node 22 or later, for the scripts in `scripts/` and the hooks.
+- For the [band](BAND.md) only: Claude Code 2.1.287 or later (mods). Without it the band is not drawn and the rest works.
 
 ## Install
 

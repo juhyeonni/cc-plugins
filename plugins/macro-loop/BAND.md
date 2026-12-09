@@ -1,32 +1,19 @@
-# macro-loop-band
+# The band
 
 A band above the Claude Code prompt while `next`, `triage`, `grilling`, `research`, `ui-placement`, `spec`, `implement`, `open-pr`, `verify` and `goal` work on Issues: one row per Issue this session touched, saying how far along it is, whose turn it is, and what you do next, so you can look away during a long run. Each row links its Issue and the GitHub documents the session saw: spec, PR and verdict (see [Links](#links)).
 
-It only observes: no GitHub calls (one local `git remote get-url origin` per session, for the links), no changes to macro-loop.
+It only observes: no GitHub calls (one local `git remote get-url origin` per session, for the links), it changes nothing in macro-loop's skills.
 
 ## Requirements
 
 - Claude Code 2.1.287 or later (mods).
-- The `macro-loop` plugin installed.
 - The band is drawn in the terminal and the desktop app only. In VS Code, mobile, `-p` and the SDK nothing is drawn; use `/macro-loop:status` there.
 
 ## Install
 
-```
-/plugin install macro-loop-band@juhyeonni
-```
+It ships with the `macro-loop` plugin: install that (see its [README](README.md)) and restart Claude Code. The band shows in terminal and desktop sessions started after that.
 
-Restart Claude Code to activate. The band shows in terminal and desktop sessions started after that.
-
-### Try a local checkout
-
-To run the plugin from a clone (to change it, or to try a branch), add this folder's absolute path to `CLAUDE_CODE_PLUGIN_DIRS` in the `env` block of `~/.claude/settings.json` (your user settings, never a project's):
-
-```json
-"env": { "CLAUDE_CODE_PLUGIN_DIRS": "C:\\Users\\you\\cc-plugins\\plugins\\macro-loop-band" }
-```
-
-Several folders are separated by the platform's path-list separator (`;` on Windows, `:` elsewhere); `~` is allowed. The plugin loads in terminal and desktop sessions started after the change and reloads when a file in it is saved. `claude --plugin-dir <folder>` works for one session.
+To try a local checkout, run `claude --plugin-dir <path to plugins/macro-loop>` for one session, or add the folder to `CLAUDE_CODE_PLUGIN_DIRS` as in the Claude Code docs; the plugin reloads when a file in it is saved.
 
 ## The band
 
@@ -110,10 +97,6 @@ Whole columns drop, never parts of one row, so the rows stay lined up: the round
 - Opening a link depends on the terminal. In the Windows fullscreen CLI, Alt+click opens it once (Ctrl+click opens it twice: the fullscreen UI and the terminal both handle it). In herdr on macOS, Ctrl+click opens it; Shift+Cmd+click leaves it to the terminal's own link handling. Elsewhere, click the way your terminal opens OSC 8 links (often Ctrl+click or Cmd+click).
 - Where Claude Code does not detect OSC 8 support (the Windows fullscreen CLI and Ghostty with herdr among them), it draws a link as its label and the full URL; the band clips each cell to one line, so only the label shows and it cannot be clicked. Set `"FORCE_HYPERLINK": "1"` in the `env` block of `~/.claude/settings.json` to make the labels clickable.
 
-## Remove
+## Turn it off
 
-```
-/plugin uninstall macro-loop-band@juhyeonni
-```
-
-If you loaded a local checkout, delete its path from `CLAUDE_CODE_PLUGIN_DIRS` as well.
+The band is part of `macro-loop`. To drop it, disable the plugin; there is no separate switch.
