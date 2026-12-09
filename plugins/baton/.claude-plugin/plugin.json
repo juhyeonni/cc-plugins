@@ -1,0 +1,20 @@
+{
+  "name": "baton",
+  "displayName": "Baton",
+  "version": "0.1.0",
+  "description": "Pass the work on cleanly between Claude sessions. /baton:handoff writes a short, human-readable handoff document (state, decisions and why, failed attempts, next steps); /baton:pickup reads the latest one in a new session, checks it against the repo and continues (pickup pop also deletes it); /baton:clear deletes handoff files; a Stop hook suggests a handoff once the context gets large.",
+  "requirements": "Node.js (hook only)",
+  "author": {
+    "name": "Juhyeon Lee",
+    "email": "l.juhyeonni@gmail.com"
+  },
+  "homepage": "https://github.com/juhyeonni/cc-plugins/tree/main/plugins/baton",
+  "license": "MIT",
+  "keywords": [
+    "handoff",
+    "session",
+    "context",
+    "resume",
+    "compact"
+  ]
+}

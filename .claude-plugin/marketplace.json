@@ -15,6 +15,11 @@
       "description": "Screenshot a web app and produce a PDF that outlines chosen UI elements with numbered boxes and short captions. A general-purpose visual explainer for release notes, bug reports, design/QA review, how-to guides, and design specs. Needs a Playwright MCP and a headless Chrome/Chromium/Edge."
     },
     {
+      "name": "baton",
+      "source": "./plugins/baton",
+      "description": "Pass the work on cleanly between Claude sessions. /baton:handoff writes a short, human-readable handoff document (state, decisions and why, failed attempts, next steps); /baton:pickup reads the latest one in a new session, checks it against the repo and continues (pickup pop also deletes it); /baton:clear deletes handoff files; a Stop hook suggests a handoff once the context gets large."
+    },
+    {
       "name": "clear-draft",
       "source": "./plugins/clear-draft",
       "description": "Ask for the missing inputs first, then write the draft. Writing fails on missing input, not on prose skill — so this diagnoses seven slots (deliverable, outcome, audience, key sentence, evidence, ask, constraints), asks at most four questions per round through AskUserQuestion, declares the one-line BLUF and a length budget before drafting, then writes conclusion-first (C-C-C) with a pre-submit self-check. Covers Slack/chat messages, GitHub issues, PR descriptions, emails, design docs, bug reports, and papers."
