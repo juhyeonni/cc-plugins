@@ -4,7 +4,7 @@ Pass the work between Claude sessions without losing the why.
 
 | Piece | What it does |
 |---|---|
-| `/baton:handoff` | Writes a short handoff document to `.claude/handoffs/YYYY-MM-DD-HHMM-<slug>.md`: state, decisions and reasons, failed attempts, next steps, resume prompt. Chat gets only the path, a 3-line summary and the resume prompt. |
+| `/baton:handoff` | Writes a short handoff document to `<config dir>/handoffs/<repo>/YYYY-MM-DD-HHMM-<slug>.md`: state, decisions and reasons, failed attempts, next steps, resume prompt. Chat gets only the path, a 3-line summary and the resume prompt. |
 | `/baton:pickup` | In a new session, reads the newest handoff, checks it against `git status`, then continues from "Next steps". |
 | `/baton:pickup pop` | Same as pickup, then deletes the handoff file once the check passes. |
 | `/baton:clear` | Deletes handoff files after listing them and asking. |
@@ -12,4 +12,4 @@ Pass the work between Claude sessions without losing the why.
 
 Nothing runs `/clear` or `/compact` for you; you reset when you choose to.
 
-Handoffs live in the repo's `.claude/handoffs/`. Add it to `.gitignore` if you do not want them committed.
+Handoffs are personal and live outside the repo, in `$CLAUDE_CONFIG_DIR/handoffs/<repo>/` (`~/.claude/handoffs/<repo>/` if unset), so they are never committed. `<repo>` is the repo folder name, shared by all its worktrees; outside a repo it is `_nogit`.

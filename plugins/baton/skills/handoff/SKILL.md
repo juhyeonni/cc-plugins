@@ -16,7 +16,7 @@ This skill only writes the document. It does not edit code, commit, `/clear` or 
    - List the files this session created or changed.
    - Note the key commands that were run and whether they passed or failed.
 2. **Draft** with the template below. Mark anything you could not confirm as `(unverified)`; never state it as fact.
-3. **Save** to `.claude/handoffs/YYYY-MM-DD-HHMM-<slug>.md`. Get the time from `date`; the slug is 3 or fewer lowercase English words joined by hyphens. Create the folder if missing. Outside a git repo, write `HANDOFF-<slug>.md` in the current directory.
+3. **Save** to `<dir>/YYYY-MM-DD-HHMM-<slug>.md`, outside the repo so it is never committed. Get `<dir>` by running `echo "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/handoffs/$(basename "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || echo /_nogit/x)")")"` (it is the same for every worktree of a repo, and `_nogit` outside a repo). Get the time from `date`; the slug is 3 or fewer lowercase English words joined by hyphens. Create the folder if missing.
 4. **Report** in chat only: the file path, a 3-line summary, and a one-line resume prompt to paste into a new session. Do not paste the whole document into chat.
 
 ## Template
