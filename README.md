@@ -31,7 +31,7 @@ See each plugin's own README for details, setup, and usage.
 | Plugin | Description | Requirements | Version | Install |
 |---|---|---|---|---|
 | [annotated-ui-pdf](plugins/annotated-ui-pdf/) | Screenshot a web app and produce a PDF that outlines chosen UI elements with numbered boxes and short captions. | Node.js / Playwright MCP / headless Chrome | 0.2.1 | `/plugin install annotated-ui-pdf@juhyeonni` |
-| [baton](plugins/baton/) | Pass the work on cleanly between Claude sessions. | Claude Code with mods | 0.2.0 | `/plugin install baton@juhyeonni` |
+| [baton](plugins/baton/) | Pass the work on cleanly between Claude sessions. | Claude Code with mods | 0.2.1 | `/plugin install baton@juhyeonni` |
 | [clear-draft](plugins/clear-draft/) | Ask for the missing inputs first, then write the draft. | — | 0.2.2 | `/plugin install clear-draft@juhyeonni` |
 | [cloud-session](plugins/cloud-session/) | Drive a Claude Code cloud session from your local session: create it with a task, send follow-ups, wait for its next reply, question or permission prompt without polling, answer with the choice you give, and read its result. | Claude Code CLI 2.1.333+ / Claude in Chrome / gh CLI | 0.1.0 | `/plugin install cloud-session@juhyeonni` |
 | [macro-loop](plugins/macro-loop/) | A regular routine for AI-assisted development on GitHub Issues: triage, grill, spec, implement, open a PR, and verify in a fresh context. | GitHub / gh CLI / Claude Code 2.1.287+ for the band | 0.12.0 | `/plugin install macro-loop@juhyeonni` |
