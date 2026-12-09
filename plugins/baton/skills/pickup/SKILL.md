@@ -9,7 +9,7 @@ Take over work from a handoff document and carry on, without trusting it blindly
 
 ## Steps
 
-1. **Find the file.** Use the path the user gave. Otherwise take the newest `.claude/handoffs/*.md`, then `HANDOFF-*.md` in the current directory. If there are none, say so and stop.
+1. **Find the file.** Use the path the user gave. Otherwise take the newest `.claude/handoffs/*.md`, then `HANDOFF-*.md` in the current directory. Search each location in a command of its own, never both globs on one command line: zsh aborts the whole command when one pattern has no match, and that error is not "no handoff exists". Only if each location comes up empty, say so and stop.
 2. **Read it fully**, including "Decisions and why" and "Tried and failed". Do not redo a decision or retry a failed attempt unless something has changed.
 3. **Check it against reality.** Run `git branch --show-current`, `git status --short`, `git log --oneline -5` and compare with the header and "Current state". Check that the files in "Files and commands" exist and run the "Check" command if it is safe and read-only.
 4. **Report in at most 5 lines:** the goal, where it stands, any mismatch you found, and the step you are about to take.
