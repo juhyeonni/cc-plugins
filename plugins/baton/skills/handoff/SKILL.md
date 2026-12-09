@@ -1,6 +1,7 @@
 ---
 name: handoff
-description: Write the session's work state into a short handoff document before ending, pausing or clearing context. Use for "handoff", "wrap up the session", "save state before /clear", "핸드오프", "인수인계", "세션 정리", or /handoff.
+description: Write the session's work state into a short handoff document before ending, pausing or clearing context.
+disable-model-invocation: true
 ---
 
 # Handoff

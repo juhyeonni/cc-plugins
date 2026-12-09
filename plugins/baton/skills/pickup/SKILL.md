@@ -1,6 +1,7 @@
 ---
 name: pickup
-description: Continue work from a /baton:handoff document in a new session. Use for "pick up", "resume the handoff", "이어서 작업", "핸드오프 이어받기", or /pickup. Argument `pop` deletes the file after takeover.
+description: Continue work from a /baton:handoff document in a new session. Argument `pop` deletes the file after takeover.
+disable-model-invocation: true
 ---
 
 # Pickup

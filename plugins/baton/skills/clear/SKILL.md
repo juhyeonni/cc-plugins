@@ -1,6 +1,7 @@
 ---
 name: clear
-description: Delete handoff files written by /baton:handoff. Use for "clear handoffs", "핸드오프 지워줘", "핸드오프 정리", or /baton:clear.
+description: Delete handoff files written by /baton:handoff.
+disable-model-invocation: true
 ---
 
 # Clear
