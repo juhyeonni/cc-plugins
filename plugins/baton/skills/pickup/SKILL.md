@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Take over from a handoff document without trusting it blindly.
 
-1. **Find it.** The path the user gave, else the newest `*.md` in `<dir>`: `node ${CLAUDE_PLUGIN_ROOT}/scripts/handoff-dir.mjs`. None: say so and stop.
+1. **Find it.** The path the user gave, else the first line of `node ${CLAUDE_PLUGIN_ROOT}/scripts/handoff-dir.mjs --list` (newest first, `path<TAB>title`). No output: say so and stop.
 2. **Read it fully.** Don't redo a decision or retry a failed attempt unless something changed.
 3. **Check it against reality.** Run `git branch --show-current`, `git status --short`, `git log --oneline -5` and compare with the header and "Current state". Confirm the listed files exist; run the "Check" command if safe and read-only.
 4. **Report in at most 5 lines:** goal, where it stands, any mismatch, the step you take next.

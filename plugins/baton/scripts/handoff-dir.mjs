@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { homedir } from 'node:os'
 
@@ -14,4 +15,20 @@ const git = () => {
 }
 
 const config = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
-console.log(join(config, 'handoffs', basename(dirname(git()))))
+const dir = join(config, 'handoffs', basename(dirname(git())))
+
+if (!process.argv.includes('--list')) {
+  console.log(dir)
+  process.exit(0)
+}
+
+const title = (file) => readFileSync(file, 'utf8').split('\n', 1)[0]
+let files = []
+try {
+  files = readdirSync(dir)
+    .filter((name) => name.endsWith('.md'))
+    .map((name) => join(dir, name))
+    .map((file) => ({ file, time: statSync(file).mtimeMs }))
+    .sort((a, b) => b.time - a.time)
+} catch {}
+for (const { file } of files) console.log(`${file}\t${title(file)}`)

@@ -6,9 +6,9 @@ disable-model-invocation: true
 
 # Clear
 
-Delete handoff files, only `*.md` in `<dir>`: `node ${CLAUDE_PLUGIN_ROOT}/scripts/handoff-dir.mjs`.
+Delete handoff files, only `*.md` in `<dir>`. `node ${CLAUDE_PLUGIN_ROOT}/scripts/handoff-dir.mjs` prints `<dir>`; with `--list` it prints each file as `path<TAB>title`, newest first.
 
-1. Target: the file the user named, or all if they said "all". Otherwise list candidates (newest first, with title line) and ask which (AskUserQuestion: newest, all, cancel).
+1. Target: the file the user named, or all if they said "all". Otherwise show that list and ask which (AskUserQuestion: newest, all, cancel).
 2. Show the exact paths. Delete only after confirmation, unless the user already named them or said "all".
-3. `rm` those paths only; never glob outside `<dir>/*.md`. Remove `<dir>` if empty.
+3. `rm` those paths only, as absolute paths; never glob outside `<dir>/*.md`, never `cd`. Then `rmdir "<dir>"` with the absolute path (never `rmdir .`); it fails harmlessly if files remain.
 4. Report what was deleted, or that nothing matched.
