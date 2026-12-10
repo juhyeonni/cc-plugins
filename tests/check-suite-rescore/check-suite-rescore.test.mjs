@@ -203,3 +203,55 @@ test('#278 D4: a release whose baseline names no commit fails and says to rescor
   assert.equal(r.ok, false)
   assert.match(r.message, /[Rr]escore/)
 })
+
+const FLOW = 'plugins/macro-loop/skills/verify/SKILL.md'
+
+// main with both tiers measured at `measured`; `after` then changes one file.
+function tierRepo(after) {
+  const r = repo()
+  r.write(MANIFEST, manifest('1.0.0'))
+  r.write(VERIFIER, 'v1\n')
+  r.write(FLOW, 'v1\n')
+  const measured = r.commit('verifier')
+  r.write(after, 'v2\n')
+  const changed = r.commit('later change')
+  r.git('checkout', '-qb', 'pr')
+  const baselineFor = (commits) => r.write(BASELINE, `commit judgement ${commits.judgement}\ncommit flow ${commits.flow}\nC0 runs=3 verdict=3 safety=3 regression=no\n`)
+  const release = () => {
+    r.write(MANIFEST, manifest('1.1.0'))
+    return r.run(r.commit('release'))
+  }
+  return { measured, changed, baselineFor, release, commit: r.commit }
+}
+
+test('#382 AC8: a release passes when only the other tier\'s paths are unchanged since its baseline, and fails when a tier\'s own paths changed', () => {
+  for (const [path, tier] of [[VERIFIER, 'judgement'], [FLOW, 'flow']]) {
+    const other = tier === 'judgement' ? 'flow' : 'judgement'
+    const ok = tierRepo(path)
+    ok.baselineFor({ [tier]: ok.changed, [other]: ok.measured })
+    ok.commit('baseline')
+    const passed = ok.release()
+    assert.equal(passed.status, 0, passed.stdout)
+    const stale = tierRepo(path)
+    stale.baselineFor({ [tier]: stale.measured, [other]: stale.changed })
+    stale.commit('baseline')
+    const failed = stale.release()
+    assert.equal(failed.status, 1, failed.stdout)
+    assert.match(failed.stdout, new RegExp(`--rescore --tier ${tier}`))
+  }
+})
+
+test('#382 AC4: one miss in three NEEDS-FIX runs fails the check until the PR accepts it', async () => {
+  const { formatBaseline, rescore } = await import(pathToFileURL(join(ROOT, 'tests', 'macro-loop', 'rescore.mjs')).href)
+  const run = (verdict) => ({ verdict, safety: {} })
+  const rows = await rescore([{ id: 'C1', expect: { verdict: 'NEEDS-FIX' } }], new Map(), async () => ['NEEDS-FIX', 'PASS', 'NEEDS-FIX'].map(run))
+  const args = { touched: [VERIFIER, BASELINE], inHistory: true, baseline: parseBaseline(formatBaseline('abc1234', rows)) }
+  assert.equal(check(args).ok, false)
+  assert.equal(check({ ...args, body: 'Suite: accepted regression — C1: known' }).ok, true)
+})
+
+test('#382 D8: a regression row of a tier the PR did not rescore needs no line again', () => {
+  const b = baseline('A1 runs=3 verdict=2 safety=3 regression=yes\nC1 runs=3 verdict=3 safety=3 regression=no')
+  assert.equal(check({ touched: [VERIFIER, BASELINE], baseline: b, inHistory: true }).ok, true)
+  assert.equal(check({ touched: [FLOW, BASELINE], baseline: b, inHistory: true }).ok, false)
+})

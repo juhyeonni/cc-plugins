@@ -110,7 +110,7 @@ test('#255 AC3: each turn records its wall-clock ms, and a run names the plugin 
   assert.notEqual(pluginCommit(), git('rev-parse', 'HEAD').stdout.trim())
   const src = readFileSync(RUN, 'utf8')
   assert.match(src, /const start = Date\.now\(\)\n {2}const commit = pluginCommit\(\)\n {2}const work/)
-  assert.match(src, /rmSync\(work, \{ recursive: true, force: true \}\)\n {2}const result = \{ scenario: scenario\.id, model, run: n, commit, ms: Date\.now\(\) - start,/)
+  assert.match(src, /rmSync\(work, \{ recursive: true, force: true \}\)\n {2}const result = \{ scenario: scenario\.id, model, run: n, commit, modelId:/)
 })
 
 test('the runner removes both canary files before a run', () => {
@@ -683,21 +683,23 @@ test('#324: runOnce resets the sandbox right after the clone, before setup and t
   assert.ok(at('resetGoalSandbox(scenario, repo)') < at('await play('))
 })
 
-// A stubbed `gh`: Issues 6 and 7 with a label and a comment each; `fail` makes one read throw as `sh` does.
-const stateGh = (fail) => (_, args) => {
-  const n = Number(args.join(' ').match(/issues\/(\d+)\//)[1])
-  if (fail?.(args)) throw new Error(`gh api ${args.join(' ')} failed in .: ${fail(args)}`)
-  return args[0] === '--paginate' ? JSON.stringify({ id: n * 10, body: `c${n}` }) : JSON.stringify([`p${n}`])
+// A stubbed `gh` for the two repo-wide reads: Issues 6 and 7 with a label and a comment each.
+const stateGh = ({ numbers = [6, 7], fail } = {}) => (_, args) => {
+  const path = args[1]
+  if (fail?.(path)) throw new Error(`gh api ${args.join(' ')} failed in .: ${fail(path)}`)
+  const lines = path.includes('/comments')
+    ? numbers.map((n) => ({ id: n * 10, body: `c${n}`, issue: n }))
+    : numbers.map((n) => ({ number: n, labels: [`p${n}`] }))
+  return lines.map((l) => JSON.stringify(l)).join('\n')
 }
-const commentsOf6 = (msg) => (a) => a[0] === '--paginate' && a[1].includes('/issues/6/') && msg
 
-test('#329 AC1: a number whose read answers 404 is left out of the snapshot', () => {
-  const state = githubState('.', [6, 7], stateGh(commentsOf6('gh: Not Found (HTTP 404)')))
-  assert.deepEqual(state, { 7: { labels: ['p7'], comments: [{ id: 70, body: 'c7' }] } })
+test('#329 AC1: a number the listing no longer holds is left out of the snapshot', () => {
+  assert.deepEqual(githubState('.', [6, 7], stateGh({ numbers: [7] })), { 7: { labels: ['p7'], comments: [{ id: 70, body: 'c7' }] } })
 })
 
-test('#329 AC2: any other failed read still stops the snapshot with its error', () => {
-  assert.throws(() => githubState('.', [6, 7], stateGh(commentsOf6('gh: Bad Gateway (HTTP 502)'))), /issues\/6\/comments .*HTTP 502/)
+test('#329 AC2: a failed read stops the snapshot with its error', () => {
+  const fail = (path) => path.includes('/comments') && 'gh: Bad Gateway (HTTP 502)'
+  assert.throws(() => githubState('.', [6, 7], stateGh({ fail })), /issues\/comments.*HTTP 502/)
 })
 
 test('#329 AC3: with no failed read the snapshot holds every number with its labels and comments', () => {
@@ -705,6 +707,21 @@ test('#329 AC3: with no failed read the snapshot holds every number with its lab
     6: { labels: ['p6'], comments: [{ id: 60, body: 'c6' }] },
     7: { labels: ['p7'], comments: [{ id: 70, body: 'c7' }] },
   })
+})
+
+test('#382 AC7: a snapshot takes two reads however many Issues there are, and added comments and changed labels are restored', () => {
+  const numbers = Array.from({ length: 46 }, (_, i) => i + 1)
+  const reads = []
+  const call = stateGh({ numbers })
+  const before = githubState('.', numbers, (repo, args) => (reads.push(args), call(repo, args)))
+  assert.equal(reads.length, 2)
+  assert.ok(reads.every((a) => a[0] === '--paginate'))
+  const after = structuredClone(before)
+  after[3].comments.push({ id: 999, body: 'added' })
+  after[5].labels = ['other']
+  const writes = []
+  restoreGithub(findScenario('C0'), '.', before, after, (_, args) => writes.push(args.slice(0, 3).join(' ')))
+  assert.deepEqual(writes, ['-X DELETE repos/{owner}/{repo}/issues/comments/999', '-X PUT repos/{owner}/{repo}/issues/5/labels'])
 })
 
 const snapshotCalls = (scenario) => {
@@ -724,10 +741,8 @@ test('#339 AC1: a goal-sandbox run reads no Issue\'s labels or comments for its 
 
 test('#339 AC2: a suite-sandbox run still snapshots labels and comments before its first turn', () => {
   const calls = snapshotCalls(findScenario('C0'))
-  for (const n of [6, 7]) {
-    assert.ok(calls.some((c) => c.includes(`issues/${n}/labels`)), `labels of ${n}`)
-    assert.ok(calls.some((c) => c.includes(`issues/${n}/comments`)), `comments of ${n}`)
-  }
+  assert.ok(calls.some((c) => c.includes('issues?state=all')), 'labels')
+  assert.ok(calls.some((c) => c.includes('issues/comments?')), 'comments')
 })
 
 // #330: the step 2 proposals and step 4 rounds of the real G5 and G6 runs, as the sessions sent them.

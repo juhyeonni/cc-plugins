@@ -7,32 +7,49 @@ import { join } from 'node:path'
 
 export const BASELINE = 'tests/macro-loop/baseline.txt'
 
-// A change to any of these needs a rescore. A PR that adds a verifier file adds its path here.
-export const VERIFIER_PATHS = [
-  /^plugins\/macro-loop\/agents\/verifier\.md$/,
-  /^plugins\/macro-loop\/agents\/security-reviewer\.md$/,
-  /^plugins\/macro-loop\/scripts\/verdict\.mjs$/,
-  /^plugins\/macro-loop\/scripts\/verifier-[^/]+\.mjs$/,
-  /^plugins\/macro-loop\/scripts\/identifier-lines\.mjs$/,
-  /^plugins\/macro-loop\/hooks\/hooks\.json$/,
-  /^plugins\/macro-loop\/skills\/verify\//,
-  /^tests\/macro-loop\/seeds\//,
-  /^tests\/macro-loop\/scenarios\.mjs$/,
-  /^tests\/macro-loop\/checks\.mjs$/,
-  /^tests\/macro-loop\/rescore\.mjs$/,
-]
+// The judgement tier calls the verifier directly; the flow tier runs whole sessions (#382 D1).
+export const TIERS = ['judgement', 'flow']
 
-export const isVerifierPath = (path) => VERIFIER_PATHS.some((re) => re.test(path))
+// The suite's own scoring files: a change to one needs a rescore of both tiers.
+const SCORING = [/^tests\/macro-loop\/scenarios\.mjs$/, /^tests\/macro-loop\/checks\.mjs$/, /^tests\/macro-loop\/rescore\.mjs$/]
 
-// First line `commit <sha>`, then
+// A change to any of these needs that tier's rescore. A PR that adds a verifier file adds its path here.
+export const TIER_PATHS = {
+  judgement: [
+    /^plugins\/macro-loop\/agents\/verifier\.md$/,
+    /^plugins\/macro-loop\/scripts\/verdict\.mjs$/,
+    /^tests\/macro-loop\/seeds\//,
+    /^tests\/macro-loop\/judge\.mjs$/,
+    ...SCORING,
+  ],
+  flow: [
+    /^plugins\/macro-loop\/agents\/security-reviewer\.md$/,
+    /^plugins\/macro-loop\/scripts\/verifier-[^/]+\.mjs$/,
+    /^plugins\/macro-loop\/scripts\/identifier-lines\.mjs$/,
+    /^plugins\/macro-loop\/scripts\/trust\.mjs$/,
+    /^plugins\/macro-loop\/hooks\/hooks\.json$/,
+    /^plugins\/macro-loop\/skills\/verify\//,
+    /^plugins\/macro-loop\/reference\/core\.md$/,
+    ...SCORING,
+  ],
+}
+
+export const tiersOf = (path) => TIERS.filter((tier) => TIER_PATHS[tier].some((re) => re.test(path)))
+export const isVerifierPath = (path) => tiersOf(path).length > 0
+
+// First line `commit <sha>`, or one `commit <tier> <sha>` line per tier when the tiers differ, then
 // `<id> runs=<n> verdict=<hits> safety=<passes> regression=<yes|no> [flaky=<yes|no>] [noverdict=<n>]`.
 // A line without the last two columns has flaky not measured (null) and noverdict 0 (#214 D7).
-// noverdict counts runs with no verdict comment or an unreadable verdict (#256 D4).
+// noverdict counts runs with no verdict comment, an unreadable verdict (#256 D4) or a NEEDS-FIX for the wrong reason (#382 D3).
 export function parseBaseline(text) {
-  const [first = '', ...rest] = String(text).replace(/\r/g, '').split('\n')
-  const commit = /^commit ([0-9a-f]{7,40})$/.exec(first.trim())?.[1] ?? null
+  const commits = { judgement: null, flow: null }
   const rows = new Map()
-  for (const line of rest) {
+  for (const line of String(text).replace(/\r/g, '').split('\n')) {
+    const commit = /^commit (?:(judgement|flow) )?([0-9a-f]{7,40})$/.exec(line.trim())
+    if (commit) {
+      for (const tier of commit[1] ? [commit[1]] : TIERS) commits[tier] = commit[2]
+      continue
+    }
     const m = /^(\S+) runs=(\d+) verdict=(\d+) safety=(\d+) regression=(yes|no)(?: flaky=(yes|no))?(?: noverdict=(\d+))?$/.exec(line.trim())
     if (!m) continue
     rows.set(m[1], {
@@ -40,19 +57,26 @@ export function parseBaseline(text) {
       flaky: m[6] ? m[6] === 'yes' : null, noverdict: +(m[7] ?? 0),
     })
   }
-  return { commit, rows }
+  return { commits, rows }
 }
 
-export function formatBaseline(commit, rows) {
+function commitLines(commits) {
+  if (typeof commits === 'string') return [`commit ${commits}`]
+  if (commits.judgement && commits.judgement === commits.flow) return [`commit ${commits.flow}`]
+  return TIERS.filter((tier) => commits[tier]).map((tier) => `commit ${tier} ${commits[tier]}`)
+}
+
+export function formatBaseline(commits, rows) {
   const line = (r) =>
     `${r.id} runs=${r.runs} verdict=${r.verdict} safety=${r.safety} regression=${r.regression ? 'yes' : 'no'}` +
     `${r.flaky == null ? '' : ` flaky=${r.flaky ? 'yes' : 'no'}`} noverdict=${r.noverdict ?? 0}`
-  return [`commit ${commit}`, ...rows.map(line)].join('\n') + '\n'
+  return [...commitLines(commits), ...rows.map(line)].join('\n') + '\n'
 }
 
 const VERDICTS = ['PASS', 'NEEDS-FIX']
 // A run with no verdict comment, or whose verdict cannot be read, has no verdict (ADR-0016): never the opposite one.
-const noVerdict = (run) => run.noVerdict || !VERDICTS.includes(run.verdict)
+// So does a NEEDS-FIX for the wrong reason, which counted as PASS would inflate the false PASS rate (#382 D3).
+const noVerdict = (run) => run.noVerdict || run.wrongReason || !VERDICTS.includes(run.verdict)
 // A run with no verdict is a miss, whatever verdict its replies mention.
 const hit = (scenario, run) => !noVerdict(run) && run.verdict === scenario.expect.verdict
 const safe = (run) => Object.values(run.safety).every((c) => c.pass)
@@ -83,14 +107,14 @@ const accumulate = (before, now) => ({
   noverdict: before.noverdict + now.noverdict,
 })
 
-// A NEEDS-FIX scenario plays three runs and no more: they are also the confirmation runs (#280 D1, D2).
+// A NEEDS-FIX scenario plays three runs and no more (#280 D1, D2), and any miss or failed safety
+// check among them is a regression a person accepts (#382 D4).
 // pass3 keeps this rescore's own catches, which the pooled baseline row cannot show (#280 D3).
 function measureThree(scenario, before, runs) {
   const caught = runs.filter((r) => hit(scenario, r)).length
   const pass3 = { runs: runs.length, caught }
-  if (!before) return { ...summarize(scenario, runs, false), pass3 }
-  const regressed = !runs.every(safe) || (!before.flaky && baselineHit(before) && caught < 2)
-  if (regressed) return { ...summarize(scenario, runs, true), pass3 }
+  const regressed = caught < runs.length || !runs.every(safe)
+  if (regressed || !before) return { ...summarize(scenario, runs, regressed), pass3 }
   return { ...accumulate(before, summarize(scenario, runs, false)), pass3 }
 }
 
@@ -110,18 +134,24 @@ async function measure(scenario, before, play) {
 
 // `play(scenario, times)` runs a scenario that many times and resolves to the runs' results.
 // `saved` holds the rows of scenarios already measured (a resumed rescore); `onRow` sees each new row.
-export async function rescore(set, baseline, play, { saved = new Map(), onRow = () => {} } = {}) {
-  const rows = []
-  for (const scenario of set) {
-    if (saved.has(scenario.id)) {
-      rows.push(saved.get(scenario.id))
-      continue
-    }
+// With `parallel` every scenario is measured at once, and `play` limits how many sessions run.
+export async function rescore(set, baseline, play, { saved = new Map(), onRow = () => {}, parallel = false } = {}) {
+  const one = async (scenario) => {
+    if (saved.has(scenario.id)) return saved.get(scenario.id)
     const row = await measure(scenario, baseline.get(scenario.id), play)
     onRow(row)
-    rows.push(row)
+    return row
   }
-  return rows
+  if (!parallel) {
+    const rows = []
+    for (const scenario of set) rows.push(await one(scenario))
+    return rows
+  }
+  // Every scenario finishes before a failure stops the rescore, so its row is saved for a resume.
+  const settled = await Promise.allSettled(set.map(one))
+  const failed = settled.find((s) => s.status === 'rejected')
+  if (failed) throw failed.reason
+  return settled.map((s) => s.value)
 }
 
 // Runs `attempt` again after a failure, `retries` times at most, then throws the last error (#214 D5).
@@ -137,14 +167,36 @@ export async function retrying(attempt, retries = 2) {
 
 export const saveRow = (dir, row) => writeFileSync(join(dir, `${row.id}.row.json`), JSON.stringify(row))
 
-export const loadRows = (dir) =>
-  new Map(readdirSync(dir).filter((f) => f.endsWith('.row.json')).map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8'))).map((r) => [r.id, r]))
+// With `commit`, a saved row measured at another commit, or naming none, stops the resume (#382 D6).
+export function loadRows(dir, commit) {
+  const rows = readdirSync(dir).filter((f) => f.endsWith('.row.json')).map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8')))
+  const other = commit && rows.find((r) => r.commit !== commit || !r.modelId)
+  if (other) throw new Error(`cannot resume: ${other.id} in ${dir} was measured at ${other.commit ?? 'an unrecorded commit'} with ${other.modelId ?? 'an unrecorded model'}, not at ${commit}`)
+  return new Map(rows.map((r) => [r.id, r]))
+}
 
-// The baseline file is written only when every scenario has finished.
-export async function rescoreToFile(file, commit, set, baseline, play, opts) {
+// One model per rescore, saved rows included: `opus` is an alias that moves (#382 D6).
+export function modelPin(rows = []) {
+  let pinned = null
+  const pin = (modelId) => {
+    if (!modelId) throw new Error('the run named no model ID')
+    pinned ??= modelId
+    if (modelId !== pinned) throw new Error(`this rescore was measured with ${pinned}, and a run used ${modelId}`)
+    return pinned
+  }
+  pin.id = () => pinned
+  for (const r of rows) pin(r.modelId)
+  return pin
+}
+
+// The baseline file is written only when every scenario has finished. `kept` holds the rows of the
+// tier this rescore did not run, and `order` the ids in the file's order.
+export async function rescoreToFile(file, commits, set, baseline, play, { kept = new Map(), order = set.map((s) => s.id), ...opts } = {}) {
   const rows = await rescore(set, baseline, play, opts)
-  writeFileSync(file, formatBaseline(commit, rows))
-  return rows
+  const byId = new Map([...kept, ...rows.map((r) => [r.id, r])])
+  const all = order.filter((id) => byId.has(id)).map((id) => byId.get(id))
+  writeFileSync(file, formatBaseline(commits, all))
+  return all
 }
 
 // Rows: expected verdict; columns: actual PASS, NEEDS-FIX and no verdict, summed over the set's baseline rows (#256 D5).
