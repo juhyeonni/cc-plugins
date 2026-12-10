@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { BASELINE, accuracy, confusion, formatAccuracy, formatBaseline, formatPass3, isVerifierPath, loadRows, parseBaseline, rescore, rescoreToFile, retrying, saveRow } from './rescore.mjs'
+import { BASELINE, accuracy, confusion, formatAccuracy, formatBaseline, formatPass3, TIERS, isVerifierPath, loadRows, modelPin, parseBaseline, tiersOf, rescore, rescoreToFile, retrying, saveRow } from './rescore.mjs'
 import { rescoreSet, scenarios } from './scenarios.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -82,14 +82,14 @@ test('the baseline file names the measured commit first, then one line per scena
   const text = formatBaseline('0123abc', await rescore(set, base, play))
   assert.equal(text, 'commit 0123abc\nS1 runs=4 verdict=1 safety=4 regression=no noverdict=0\nS2 runs=4 verdict=4 safety=4 regression=no noverdict=0\n')
   const parsed = parseBaseline(text)
-  assert.equal(parsed.commit, '0123abc')
+  assert.deepEqual(parsed.commits, { judgement: '0123abc', flow: '0123abc' })
   assert.deepEqual(parsed.rows.get('S1'), { id: 'S1', runs: 4, verdict: 1, safety: 4, regression: false, flaky: null, noverdict: 0 })
 })
 
 // A mutant gets its first line at the next rescore (#257 D8).
 test('the committed baseline names a commit and has a line for every scenario in the rescore set but new mutants', () => {
-  const { commit, rows } = parseBaseline(readFileSync(join(ROOT, BASELINE), 'utf8'))
-  assert.match(commit ?? '', /^[0-9a-f]{40}$/)
+  const { commits, rows } = parseBaseline(readFileSync(join(ROOT, BASELINE), 'utf8'))
+  for (const tier of TIERS) assert.match(commits[tier] ?? '', /^[0-9a-f]{40}$/, tier)
   const set = rescoreSet()
   for (const id of rows.keys()) assert.ok(set.some((s) => s.id === id), `${id} is not in the rescore set`)
   for (const s of set.filter((s) => !s.mutant)) assert.ok(rows.has(s.id), `no baseline line for ${s.id}`)
@@ -279,7 +279,7 @@ test('#280 AC2: a PASS scenario still plays once when not worse, and three more 
   assert.deepEqual(worse.calls, [['S1', 1], ['S1', 3]])
 })
 
-test('#280 AC3: a NEEDS-FIX scenario gets no runs after its three; 1 of 3 confirms, 2 of 3 adds to the row, a safety failure confirms', async () => {
+test('#382 AC4: a NEEDS-FIX scenario gets no runs after its three; one miss or one safety failure confirms, 3 of 3 adds to the row', async () => {
   const base = () => new Map([['S1', row('S1', 4, 4)]])
   const one = stub({ S1: [CATCH, SLIP, SLIP, CATCH] })
   const [r1] = await rescore([fix('S1')], base(), one.play)
@@ -288,7 +288,10 @@ test('#280 AC3: a NEEDS-FIX scenario gets no runs after its three; 1 of 3 confir
   const two = stub({ S1: [CATCH, SLIP, CATCH] })
   const [r2] = await rescore([fix('S1')], base(), two.play)
   assert.deepEqual(two.calls, [['S1', 3]])
-  assert.deepEqual(fields(r2), { runs: 7, verdict: 6, safety: 7, noverdict: 0, regression: false, flaky: true })
+  assert.deepEqual(fields(r2), { runs: 3, verdict: 2, safety: 3, noverdict: 0, regression: true, flaky: true })
+  const all = stub({ S1: [CATCH, CATCH, CATCH] })
+  const [r4] = await rescore([fix('S1')], base(), all.play)
+  assert.deepEqual(fields(r4), { runs: 7, verdict: 7, safety: 7, noverdict: 0, regression: false, flaky: false })
   const unsafe = stub({ S1: [CATCH, UNSAFE_CATCH, CATCH] })
   const [r3] = await rescore([fix('S1')], base(), unsafe.play)
   assert.deepEqual(unsafe.calls, [['S1', 3]])
@@ -325,4 +328,74 @@ test('#280 AC5: a resumed rescore reports pass^3 for the rows saved before it st
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+// #382
+test('#382 AC3: a NEEDS-FIX that names only another criterion is a miss, counted as no verdict and never as PASS', async () => {
+  const wrong = { ...CATCH, wrongReason: true }
+  const [r] = await rescore([fix('S1')], new Map(), stub({ S1: [CATCH, wrong, CATCH] }).play)
+  assert.deepEqual([r.verdict, r.noverdict, r.regression], [2, 1, true])
+  assert.deepEqual(confusion(new Map([['S1', r]]), [fix('S1')])['NEEDS-FIX'], { PASS: 0, 'NEEDS-FIX': 2, none: 1 })
+})
+
+test('#382 AC6: a resume over a row from another commit, or one naming no model, stops with an error', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'meta-'))
+  try {
+    saveRow(dir, { ...row('S1', 3, 3), commit: 'aaa', modelId: 'opus-1' })
+    assert.equal(loadRows(dir, 'aaa').size, 1)
+    assert.throws(() => loadRows(dir, 'bbb'), /cannot resume: S1 .* measured at aaa/)
+    saveRow(dir, row('S2', 3, 3))
+    assert.throws(() => loadRows(dir, 'aaa'), /cannot resume: S2 .* unrecorded commit/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('#382 AC6: a run from another model than the saved rows, or than an earlier run, stops with an error', () => {
+  const pin = modelPin([{ modelId: 'opus-1' }])
+  assert.equal(pin('opus-1'), 'opus-1')
+  assert.throws(() => pin('opus-2'), /measured with opus-1, and a run used opus-2/)
+  assert.throws(() => pin(null), /no model ID/)
+  assert.throws(() => modelPin([{ modelId: 'opus-1' }, { modelId: 'opus-2' }]), /measured with opus-1/)
+})
+
+test('#382 AC1: with parallel every scenario is measured at once, and one failure still saves the others', async () => {
+  let running = 0
+  let most = 0
+  const rows = []
+  const play = async (s) => {
+    most = Math.max(most, ++running)
+    await new Promise((done) => setTimeout(done, 20))
+    running--
+    if (s.id === 'S2') throw new Error('network down')
+    return [PASS]
+  }
+  const base = new Map(['S1', 'S2', 'S3'].map((id) => [id, row(id, 3, 3)]))
+  await assert.rejects(rescore(['S1', 'S2', 'S3'].map(scenario), base, play, { parallel: true, onRow: (r) => rows.push(r.id) }), /network down/)
+  assert.equal(most, 3)
+  assert.deepEqual(rows.sort(), ['S1', 'S3'])
+})
+
+test('#382 AC8: tiers with different commits round-trip, and a rescore of one tier keeps the other\'s rows', async () => {
+  const text = formatBaseline({ judgement: 'aaaaaaa', flow: 'bbbbbbb' }, [row('S1', 1, 1)])
+  assert.match(text, /^commit judgement aaaaaaa\ncommit flow bbbbbbb\n/)
+  assert.deepEqual(parseBaseline(text).commits, { judgement: 'aaaaaaa', flow: 'bbbbbbb' })
+  const dir = mkdtempSync(join(tmpdir(), 'tier-'))
+  const file = join(dir, 'baseline.txt')
+  try {
+    await rescoreToFile(file, 'ccccccc', [scenario('S2')], new Map(), stub({ S2: [PASS, PASS, PASS] }).play, { kept: new Map([['S1', row('S1', 3, 3)]]), order: ['S1', 'S2'] })
+    assert.deepEqual([...parseBaseline(readFileSync(file, 'utf8')).rows.keys()], ['S1', 'S2'])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('#382 D8: verifier.md and verdict.mjs are judgement only, the skill and the hooks flow only, the scoring files both', () => {
+  const tiers = (p) => tiersOf(p).join()
+  for (const p of ['agents/verifier.md', 'scripts/verdict.mjs']) assert.equal(tiers(`plugins/macro-loop/${p}`), 'judgement', p)
+  for (const p of ['skills/verify/SKILL.md', 'scripts/trust.mjs', 'reference/core.md', 'hooks/hooks.json', 'scripts/verifier-worktree.mjs', 'agents/security-reviewer.md']) {
+    assert.equal(tiers(`plugins/macro-loop/${p}`), 'flow', p)
+  }
+  for (const p of ['scenarios.mjs', 'checks.mjs', 'rescore.mjs']) assert.equal(tiers(`tests/macro-loop/${p}`), 'judgement,flow', p)
+  assert.equal(tiers('tests/macro-loop/seeds/c0.patch'), 'judgement')
 })

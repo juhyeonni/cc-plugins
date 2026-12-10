@@ -103,6 +103,18 @@ export function parseReport(text, name) {
 const failed = (spec) => spec.criteria.filter(isFailed)
 const resultOf = (spec) => (failed(spec).length || spec.introducedFailures.length ? 'NEEDS-FIX' : 'PASS')
 
+function checkRan(spec) {
+  if (spec.couldNotRun.length) throw new Error(`INCONCLUSIVE: the spec verifier for #${spec.issue} could not run: ${spec.couldNotRun.join('; ')}`)
+}
+
+// One spec report's own result, for the suite's judgement tier, by the rules the verdict applies to it.
+export function specResult(report, spec) {
+  if (report.data.axis !== 'spec') throw new Error(`INCONCLUSIVE: a ${report.data.axis} report, not a spec report`)
+  checkRan(report.data)
+  checkCoverage(report.data, spec)
+  return resultOf(report.data)
+}
+
 function byIssue(reports) {
   const issues = new Map()
   for (const r of reports) {
@@ -112,8 +124,7 @@ function byIssue(reports) {
   }
   for (const i of issues.values()) {
     for (const axis of ['spec', 'standards']) if (!i[axis]) throw new Error(`no ${axis} report for #${i.number}`)
-    const cannot = i.spec.data.couldNotRun
-    if (cannot.length) throw new Error(`INCONCLUSIVE: the spec verifier for #${i.number} could not run: ${cannot.join('; ')}`)
+    checkRan(i.spec.data)
   }
   return [...issues.values()]
 }

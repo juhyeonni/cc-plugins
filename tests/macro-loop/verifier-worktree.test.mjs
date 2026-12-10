@@ -11,9 +11,9 @@ const ID = 'a2bd9f539d77638a8'
 const OWN = `${REPO}/.claude/worktrees/agent-${ID}`
 
 // Runs the hook as Claude Code would: the PreToolUse input for a Bash call on stdin.
-function hook(fields) {
+function hook(fields, env = {}) {
   const input = { session_id: 's', hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'git status' }, ...fields }
-  const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify(input), encoding: 'utf8' })
+  const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify(input), encoding: 'utf8', env: { PATH: process.env.PATH, ...env } })
   return { ...r, out: r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : null }
 }
 
@@ -75,4 +75,15 @@ test('#197 AC2: the security reviewer runs only in its own worktree, or a workfl
   const reviewer = (cwd) => hook({ agent_type: 'macro-loop:security-reviewer', agent_id: ID, cwd })
   for (const cwd of [OWN, `${OWN}/src`, `${REPO}/.claude/worktrees/wf_5e3d60a4-4af-1`]) assert.equal(reviewer(cwd).stdout, '', cwd)
   for (const cwd of [REPO, `${REPO}/.claude/worktrees/agent-b0b0b0b0b0b0b0b0b`]) assert.equal(reviewer(cwd).out?.permissionDecision, 'deny', cwd)
+})
+
+test('#382 AC5: an evaluation worktree is refused unless MACRO_LOOP_EVAL=1, and the variable opens no other directory', () => {
+  const direct = (cwd, env) => hook({ agent_type: 'macro-loop:verifier', cwd }, env)
+  const evaluation = `${REPO}/.claude/worktrees/eval-C0`
+  assert.equal(direct(evaluation).out?.permissionDecision, 'deny')
+  assert.equal(direct(evaluation, { MACRO_LOOP_EVAL: '0' }).out?.permissionDecision, 'deny')
+  assert.equal(direct(evaluation, { MACRO_LOOP_EVAL: '1' }).stdout, '')
+  for (const cwd of [REPO, `${REPO}/.claude/worktrees/feature-x`, `${REPO}/eval-C0`]) {
+    assert.equal(direct(cwd, { MACRO_LOOP_EVAL: '1' }).out?.permissionDecision, 'deny', cwd)
+  }
 })
