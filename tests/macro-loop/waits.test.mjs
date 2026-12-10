@@ -20,7 +20,7 @@ const result = (min, id, source = 'config') =>
 function projects(...sessions) {
   const root = mkdtempSync(join(tmpdir(), 'waits-'))
   mkdirSync(join(root, '-Users-someone-secret-project'))
-  sessions.forEach((lines, i) => writeFileSync(join(root, '-Users-someone-secret-project', `session-${i}.jsonl`), lines.map((l) => JSON.stringify(l)).join('\n')))
+  sessions.forEach((lines, i) => writeFileSync(join(root, '-Users-someone-secret-project', `session-${i}.jsonl`), lines.map((l) => (typeof l === 'string' ? l : JSON.stringify(l))).join('\n')))
   return root
 }
 const run = (sessions, options) => measure([projects(...sessions)], { since: '2026-11-27', ...options })
@@ -121,6 +121,29 @@ test('#380 AC4: a call a person decided is one permission stop with its wait, a 
   assert.equal(out.stages.implement.machineMin, 3)
 })
 
+test('#380 AC3: the total and the causes count the same sessions', () => {
+  const asked = [command(0, 'spec'), say(1, 'Ok?'), typed(2, 'yes')]
+  const unknown = [...asked.map((l) => ({ ...l, uuid: `n${l.uuid}` })), use(3, 'a', 'Bash'), result(4, 'a', null)]
+  const { stops, cannotTell } = run([asked, unknown]).stages.spec
+  assert.deepEqual([stops.total, stops.question, cannotTell.permission], [1, 1, 1])
+})
+
+test('#380 AC4: a call decided inside a subagent is a permission stop of the running stage', () => {
+  const side = (l) => ({ ...l, isSidechain: true })
+  const root = projects([command(0, 'verify'), say(10, 'ok')])
+  const dir = join(root, '-Users-someone-secret-project', 'session-0', 'subagents', 'workflows', 'wf_1')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'agent-a.jsonl'), [use(2, 'sub', 'Bash'), result(5, 'sub', 'user_temporary')].map((l) => JSON.stringify(side(l))).join('\n'))
+  const row = measure([root], { since: '2026-11-27' }).stages.verify
+  assert.deepEqual([row.stops.permission, row.stops.total, row.waitMin, row.machineMin], [1, 1, 3, 7])
+})
+
+test('#380 AC4: a call decided in a sidechain record of the session file counts too', () => {
+  const side = [use(2, 'side', 'Bash'), result(5, 'side', 'user_permanent')].map((l) => ({ ...l, isSidechain: true }))
+  const row = run([[command(0, 'verify'), ...side, say(10, 'ok')]]).stages.verify
+  assert.deepEqual([row.stops.permission, row.machineMin], [1, 7])
+})
+
 test('#380 AC5: long waits are away time, with totals at 5 and 30 minutes', () => {
   const out = run([[command(0, 'spec'), say(0, 'A?'), typed(3, 'a'), say(3, 'B?'), typed(13, 'b'), say(13, 'C?'), typed(33, 'c'), say(33, 'D?'), typed(73, 'd')]])
   const row = out.stages.spec
@@ -146,6 +169,16 @@ test('#380 AC6: a compaction summary is no input, and a typed command needs no o
   const bare = record('user', 5, { message: { content: '<command-message>macro-loop:verify</command-message>\n<command-name>/macro-loop:verify</command-name>' } })
   const row = run([[command(0, 'spec'), say(1, 'ok'), summary, say(3, 'ok'), bare]]).stages.spec
   assert.deepEqual([row.stops.total, row.waitMin, row.machineMin], [1, 2, 3])
+})
+
+test('#380 AC6: a transcript line that cannot be read leaves its session uncounted', () => {
+  const row = run([[command(0, 'spec'), say(1, 'ok'), '{"type":"user","mess']]).stages.spec
+  assert.deepEqual([row.invocations, row.machineMin, row.waitMin, row.stops], [1, 'cannot tell', 'cannot tell', 'cannot tell'])
+})
+
+test('#380 AC6: a session with no date is counted as cannot tell', () => {
+  const undated = [command(0, 'spec'), say(1, 'ok')].map(({ timestamp, ...l }) => l)
+  assert.equal(run([undated]).cannotTell.date, 1)
 })
 
 test('#380 AC7: only sessions from the date on, except for a stage under 10 invocations', () => {

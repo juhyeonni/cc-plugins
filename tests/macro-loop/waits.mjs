@@ -33,6 +33,7 @@ export function measure(roots, { since = '2026-11-27' } = {}) {
     since,
     stages: Object.fromEntries(names.map((n) => [n, row((s) => s.stages[n])])),
     full: row((s) => (isFull(s) ? merge(Object.values(s.stages).filter((p) => p.name !== OUTSIDE)) : null)),
+    cannotTell: { date: sessions.filter((s) => !s.date).length },
   }
 }
 
@@ -52,30 +53,65 @@ function sessionFiles(roots) {
 function readSession(file, seen) {
   const text = readFileSync(file, 'utf8')
   if (!text.includes('macro-loop:')) return null
+  const { records, broken } = parse(text, seen)
+  const side = [records.filter((e) => e.isSidechain)]
+  const main = records.filter((e) => !e.isSidechain)
+  const subagents = join(file.replace(/\.jsonl$/, ''), 'subagents')
+  let unread = broken
+  if (existsSync(subagents)) {
+    for (const name of readdirSync(subagents, { recursive: true }).filter((f) => /(^|\/)agent-[^/]*\.jsonl$/.test(f)).sort()) {
+      const sub = parse(readFileSync(join(subagents, name), 'utf8'), seen)
+      side.push(sub.records)
+      unread ||= sub.broken
+    }
+  }
+  if (/^(\/private)?(\/var\/folders|\/tmp)(\/|$)/.test(main.find((e) => e.cwd)?.cwd ?? '')) return null
+  if (main.find((e) => e.type === 'user')?.promptSource === 'sdk') return null
+  const stages = walk(main, side)
+  if (unread) for (const stage of Object.values(stages)) Object.assign(stage.unknown, { time: true, input: true, permission: true })
+  const first = main.find((e) => e.timestamp)
+  return Object.keys(stages).length ? { date: first?.timestamp.slice(0, 10) ?? '', stages } : null
+}
+
+function parse(text, seen) {
   const records = []
-  for (const line of text.split('\n')) {
+  let broken = false
+  for (const line of text.split('\n').filter((l) => l.trim())) {
     let e
     try {
       e = JSON.parse(line)
     } catch {
+      broken = true
       continue
     }
-    if ((e.type !== 'user' && e.type !== 'assistant') || e.isSidechain || (e.uuid && seen.has(e.uuid))) continue
+    if ((e.type !== 'user' && e.type !== 'assistant') || (e.uuid && seen.has(e.uuid))) continue
     seen.add(e.uuid)
     records.push(e)
   }
-  if (/^(\/private)?(\/var\/folders|\/tmp)(\/|$)/.test(records.find((e) => e.cwd)?.cwd ?? '')) return null
-  if (records.find((e) => e.type === 'user')?.promptSource === 'sdk') return null
-  const stages = walk(records)
-  const first = records.find((e) => e.timestamp)
-  return Object.keys(stages).length ? { date: first?.timestamp.slice(0, 10) ?? '', stages } : null
+  return { records, broken }
 }
 
-function walk(records) {
+// Calls a person allowed or rejected inside a subagent, where no other input reaches a person.
+function decisions(records) {
+  const uses = new Map()
+  const found = []
+  for (const e of records) {
+    for (const part of partsOf(e)) {
+      if (part.type === 'tool_use') uses.set(part.id, e)
+      const call = part.type === 'tool_result' && uses.get(part.tool_use_id)
+      if (call && byPerson(e)) found.push({ at: Date.parse(call.timestamp), waited: minutesBetween(call, e) })
+    }
+  }
+  return found
+}
+
+function walk(records, side) {
   const stages = {}
   const uses = new Map()
   const answersNothing = (e) => !partsOf(e).some((p) => p.type === 'tool_result')
-  const decided = records.every(answersNothing) || records.some((e) => e.permissionDecision)
+  const all = [records, ...side].flat()
+  const decided = all.every(answersNothing) || all.some((e) => e.permissionDecision)
+  const entered = []
   let stage = null
   let previous = null
   let lastText = ''
@@ -84,11 +120,12 @@ function walk(records) {
   let open = null
   let worked = 0
 
-  const enter = (name) => {
+  const enter = (name, at) => {
     stage = stages[name] ??= blank()
     stage.name = name
     stage.invocations++
     open = null
+    entered.push({ at: Date.parse(at), stage })
     if (!decided) stage.unknown.permission = true
   }
   const stop = (cause, minutes) => {
@@ -119,7 +156,7 @@ function walk(records) {
         const called = part.name === 'Skill' ? stageName(part.input?.skill) : null
         if (!called) continue
         if (stage && (RUNS.includes(stage.name) || (NESTED.includes(called) && stage.name !== OUTSIDE))) continue
-        enter(called)
+        enter(called, e.timestamp)
       }
       continue
     }
@@ -131,7 +168,7 @@ function walk(records) {
         const call = uses.get(id)
         if (!stage || !call) continue
         const asked = call.name === 'AskUserQuestion'
-        if (!asked && !e.permissionDecision?.source?.startsWith('user_')) continue
+        if (!asked && !byPerson(e)) continue
         const waited = minutesBetween(call.record, e)
         stop(asked ? (isCommitPush(JSON.stringify(call.input)) ? 'commitPush' : 'question') : 'permission', waited)
         stage.machine -= waited ?? 0
@@ -161,12 +198,19 @@ function walk(records) {
       // A request the stage did not ask for ends it. A macro-loop command starts the next one
       // below, so the wait for it stays with the stage that finished.
       const unasked = cause === 'other' || cause === 'nextCommand'
-      if (unasked && !STAGES.includes(command) && stage.name !== OUTSIDE) enter(OUTSIDE)
+      if (unasked && !STAGES.includes(command) && stage.name !== OUTSIDE) enter(OUTSIDE, e.timestamp)
       stop(cause, waited)
       lastText = ''
       broken = false
     }
-    if (command && STAGES.includes(command)) enter(command)
+    if (command && STAGES.includes(command)) enter(command, e.timestamp)
+  }
+  // The run waited for the subagent meanwhile, so the wait comes out of its machine time.
+  for (const { at, waited } of side.flatMap(decisions)) {
+    stage = entered.findLast((entry) => entry.at <= at)?.stage
+    if (!stage) continue
+    stop('permission', waited)
+    stage.machine -= waited ?? 0
   }
   for (const s of Object.values(stages)) s.machine = Math.max(0, s.machine)
   return stages
@@ -182,6 +226,7 @@ function inputKind(e, text, command, idle) {
   return 'unknown'
 }
 
+const byPerson = (e) => Boolean(e.permissionDecision?.source?.startsWith('user_'))
 const tailOf = (text) => text.slice(-600)
 const asks = (text) => /[?？](\s|\*|\)|$)|❓|➡️/.test(tailOf(text))
 const partsOf = (e) => (Array.isArray(e.message?.content) ? e.message.content : [])
@@ -235,7 +280,9 @@ function total(parts) {
   const value = (from, of) => (from.length ? of(from) : 'cannot tell')
   const waits = (keep) => value(known, (list) => round(sum(list, (p) => sum(p.waits.filter(keep), (w) => w))))
   const stops = (list) => {
-    const by = Object.fromEntries(CAUSES.map((c) => [c, sum(list, (p) => p.stops[c])]))
+    // The causes count the same sessions as the total, so that they add up to it.
+    const same = prompted.length ? prompted : list
+    const by = Object.fromEntries(CAUSES.map((c) => [c, sum(same, (p) => p.stops[c])]))
     by.permission = value(prompted, (from) => sum(from, (p) => p.stops.permission))
     const all = value(prompted, (from) => sum(from, (p) => sum(CAUSES, (c) => p.stops[c])))
     return { total: all, ...by }
