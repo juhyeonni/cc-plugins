@@ -1,0 +1,15 @@
+{
+  "name": "side",
+  "displayName": "Side Conversations",
+  "version": "0.1.0",
+  "description": "Several multi-turn side conversations in a pane beside the chat. Each question forks the main session's context, so you can ask about the work without adding anything to the main conversation. Like /btw, but with follow-ups, tabs and a pane that stays open.",
+  "requirements": "Claude Code with mods",
+  "types": "./types/index.d.ts",
+  "author": {
+    "name": "Juhyeon Lee",
+    "email": "l.juhyeonni@gmail.com"
+  },
+  "homepage": "https://github.com/juhyeonni/cc-plugins/tree/main/plugins/side",
+  "license": "MIT",
+  "keywords": ["btw", "side-chat", "pane", "mod"]
+}
