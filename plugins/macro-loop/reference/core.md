@@ -1,6 +1,6 @@
 # Core rules
 
-Every skill in this plugin follows these on every run. The rest lives in two files, read when a step needs them: the `gh api` commands and who is trusted in `${CLAUDE_PLUGIN_ROOT}/reference/github.md`, read before a `gh api` call your skill does not spell out; the config file, labels, missing inputs, the short route, No Issue yet and the working-tree recipe in `${CLAUDE_PLUGIN_ROOT}/reference/workflow.md`, read when a step names one of its sections.
+Every skill but `quick` follows these on every run. The rest lives in two files, read when a step needs them: the `gh api` commands and who is trusted in `${CLAUDE_PLUGIN_ROOT}/reference/github.md`, read before a `gh api` call your skill does not spell out; the config file, labels, missing inputs, the short route, No Issue yet and the working-tree recipe in `${CLAUDE_PLUGIN_ROOT}/reference/workflow.md`, read when a step names one of its sections.
 
 ## GitHub
 

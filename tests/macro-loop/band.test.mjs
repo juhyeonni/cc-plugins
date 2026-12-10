@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
-const MOD = join(ROOT, 'plugins/macro-loop-band/hooks/band.mjs')
+const MOD = join(ROOT, 'plugins/macro-loop/hooks/band.mjs')
 const { SKILLS, STAGES, TRACK, COLUMNS, MAX_ROWS, GAP, initial, reduce, rows, layout, render, lines, track, bar, elapsed, clean, signature, repoOf } =
   await import(pathToFileURL(MOD).href)
 
@@ -506,7 +506,7 @@ test('a trust output with the tracking keys makes its Issue the goal\'s and drop
 })
 
 test('the glue reads the tracking keys where trust.mjs prints them, under issue (#237 AC2)', async () => {
-  const { bashEvents } = await import(pathToFileURL(join(ROOT, 'plugins/macro-loop-band/hooks/mod.mjs')).href)
+  const { bashEvents } = await import(pathToFileURL(join(ROOT, 'plugins/macro-loop/hooks/mod.mjs')).href)
   const out = (issue) => ({ result: { stdout: JSON.stringify({ configFile: true, config: {}, trusted: ['o'], issue }) + '\n' } })
   const cmd = 'node /x/macro-loop/scripts/trust.mjs --issue 26'
   const [ev] = bashEvents(cmd, out({ number: 26, spec: null, records: [{ child: 27, comment: 1 }], recordWarnings: [] }), 3)

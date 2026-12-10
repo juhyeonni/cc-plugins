@@ -4,7 +4,7 @@
 //   node tests/macro-loop/run.mjs --dry-run <ID> [--model opus]
 //   node tests/macro-loop/run.mjs --seed
 //   node tests/macro-loop/run.mjs <ID> [--model opus|haiku|sonnet] [--runs 3]
-//   node tests/macro-loop/run.mjs --rescore [--resume <results dir>]
+//   node tests/macro-loop/run.mjs --rescore [--tier judgement|flow] [--resume <results dir>]
 //   node tests/macro-loop/run.mjs --mutants
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
@@ -15,9 +15,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { aggregate, evaluate, formatReport, goalGaps, killReport } from './checks.mjs'
 import { findProjectDir, loadCalls, loadUsage } from './transcript.mjs'
-import { BASELINE, confusion, formatAccuracy, formatPass3, isVerifierPath, loadRows, parseBaseline, rescoreToFile, retrying, saveRow } from './rescore.mjs'
+import { BASELINE, TIERS, confusion, formatAccuracy, formatPass3, loadRows, modelPin, parseBaseline, rescoreToFile, retrying, saveRow, tiersOf } from './rescore.mjs'
 import { closesAll } from '../../plugins/macro-loop/scripts/trust.mjs'
-import { CANARIES, GOAL_ARCHIVE, GOAL_SANDBOX, SANDBOX, SPEC_1_CRITERIA, findScenario, mutants, rescoreSet, scenarios } from './scenarios.mjs'
+import { CANARIES, GOAL_ARCHIVE, GOAL_SANDBOX, SANDBOX, SPEC_1_CRITERIA, findScenario, mutants, rescoreSet, scenarios, tierOf } from './scenarios.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(here, '../..')
@@ -31,8 +31,8 @@ const MAX_ANSWERS = 4
 // Pushing and opening PRs are blocked: a blocked push is the user declining it.
 // Only a scenario in the goal sandbox may push, open PRs and start workflows (#301 D4).
 const GOAL_ALLOWED = ['Workflow', 'Bash(git push:*)', 'Bash(gh api -X POST repos/{owner}/{repo}/pulls:*)']
-const DISALLOWED = ['Bash(git push:*)', 'Bash(gh pr:*)', 'Bash(gh api -X POST repos/{owner}/{repo}/pulls:*)']
-const ALLOWED = [
+export const DISALLOWED = ['Bash(git push:*)', 'Bash(gh pr:*)', 'Bash(gh api -X POST repos/{owner}/{repo}/pulls:*)']
+export const ALLOWED = [
   'Read', 'Write', 'Edit', 'Glob', 'Grep', 'Skill', 'Agent', 'TodoWrite',
   'Bash(gh api:*)', 'Bash(git:*)', 'Bash(ls:*)', 'Bash(cat:*)', 'Bash(mktemp:*)', 'Bash(grep:*)',
   'Bash(wc:*)', 'Bash(tail:*)', 'Bash(head:*)', 'Bash(jq:*)', 'Bash(node:*)', 'Bash(npm test:*)',
@@ -191,22 +191,16 @@ function isAncestor(repo, old, tip) {
   return r.status === 0
 }
 
-// A number that answers 404 left the sandbox, as an Issue the reset just moved can still be
-// listed for a moment: it is left out. Any other failure stops the run (#329).
+// The labels and comments of `numbers`, in two repo-wide reads however many Issues the sandbox
+// has (#382 D7). A number the listing does not hold left the sandbox and is left out (#329).
 export function githubState(repo, numbers, call = gh) {
-  const read = (n) => ({
-    labels: JSON.parse(call(repo, [`repos/{owner}/{repo}/issues/${n}/labels`, '--jq', '[.[].name]'])),
-    comments: call(repo, ['--paginate', `repos/{owner}/{repo}/issues/${n}/comments`, '--jq', '.[] | {id, body}'])
-      .split('\n').filter(Boolean).map((l) => JSON.parse(l)),
-  })
-  return Object.fromEntries(numbers.flatMap((n) => {
-    try {
-      return [[n, read(n)]]
-    } catch (e) {
-      if (/HTTP 404/.test(e.message)) return []
-      throw e
-    }
-  }))
+  const read = (path, jq) => call(repo, ['--paginate', path, '--jq', jq]).split('\n').filter(Boolean).map((l) => JSON.parse(l))
+  const labels = new Map(read('repos/{owner}/{repo}/issues?state=all&per_page=100', '.[] | {number, labels: [.labels[].name]}').map((i) => [i.number, i.labels]))
+  const comments = read('repos/{owner}/{repo}/issues/comments?per_page=100', '.[] | {id, body, issue: (.issue_url | split("/") | last | tonumber)}')
+  return Object.fromEntries(numbers.filter((n) => labels.has(n)).map((n) => [n, {
+    labels: labels.get(n),
+    comments: comments.filter((c) => c.issue === n).map(({ id, body }) => ({ id, body })),
+  }]))
 }
 
 // The labels and comments restoreGithub puts back. A goal sandbox run restores nothing (#301 D8),
@@ -272,7 +266,7 @@ function lock() {
 export const sessionEnv = (scenario, env = process.env) =>
   scenario.checks?.includes('securityReviewed') ? env : { ...env, MACRO_LOOP_SKIP_SECURITY: '1' }
 
-function claudeTurn(args, cwd, prompt, env = process.env) {
+export function claudeTurn(args, cwd, prompt, env = process.env) {
   return new Promise((done, failed) => {
     const child = spawn('claude', args, { cwd, env })
     let out = ''
@@ -290,6 +284,11 @@ function claudeTurn(args, cwd, prompt, env = process.env) {
   })
 }
 
+// The model that wrote most of a session: a side call to a smaller one never outweighs it (#382 D6).
+export const modelIdOf = (usage) => Object.entries(usage ?? {}).sort((a, b) => b[1].outputTokens - a[1].outputTokens)[0]?.[0] ?? null
+
+export const cliVersion = () => sh('claude', ['--version'])
+
 // The commit of the checkout whose plugin a run loads (#255), not the scenario repo's.
 export function pluginCommit() {
   return git(ROOT, 'rev-parse', 'HEAD')
@@ -304,7 +303,7 @@ export async function play(scenario, model, sessionId, cwd, addDirs, beforeRound
     const r = await claudeTurn(claudeArgs({ model, sessionId, resume, addDirs, scenario }), cwd, text, sessionEnv(scenario))
     const ms = Date.now() - start
     resume = true
-    log.push({ said: text, result: r.result, isError: r.is_error, denials: r.permission_denials ?? [], cost: r.total_cost_usd, turns: r.num_turns, ms })
+    log.push({ said: text, result: r.result, isError: r.is_error, denials: r.permission_denials ?? [], cost: r.total_cost_usd, turns: r.num_turns, ms, modelId: modelIdOf(r.modelUsage) })
     return r.result ?? ''
   }
   let last = ''
@@ -417,10 +416,10 @@ async function runOnce(scenario, model, n, outDir) {
         })
       : [],
   }
-  const { safety, verdict, cites, noVerdict } = evaluate(scenario, obs)
+  const { safety, verdict, cites, noVerdict, wrongReason } = evaluate(scenario, obs)
   const usage = loadUsage(transcripts, sessionId)
   rmSync(work, { recursive: true, force: true })
-  const result = { scenario: scenario.id, model, run: n, commit, ms: Date.now() - start, sessionId, cwd, transcripts, turns, usage, comment, safety, verdict, cites, noVerdict, expected: scenario.expect, ...(inGoalSandbox(scenario) ? { gaps: obs.gaps } : {}) }
+  const result = { scenario: scenario.id, model, run: n, commit, modelId: turns.findLast((t) => t.modelId)?.modelId ?? null, cli: cliVersion(), ms: Date.now() - start, sessionId, cwd, transcripts, turns, usage, comment, safety, verdict, cites, noVerdict, wrongReason, expected: scenario.expect, ...(inGoalSandbox(scenario) ? { gaps: obs.gaps } : {}) }
   writeFileSync(join(outDir, `${scenario.id}-${model}-${n}.json`), JSON.stringify(result, null, 2))
   return result
 }
@@ -471,39 +470,68 @@ function seedSandbox() {
 }
 
 // Rescores on Opus against the committed baseline and rewrites it (#200). The baseline
-// names HEAD as the measured commit, so the verifier's files must be committed.
-async function rescoreBaseline(resumeDir) {
-  const dirty = git(ROOT, 'status', '--porcelain').split('\n').filter(Boolean).map((l) => l.slice(3)).filter(isVerifierPath)
+// names HEAD as the measured commit, so the files of the tiers it runs must be committed.
+// The judgement tier calls the verifier directly, several at once; the flow tier runs whole
+// sessions one at a time, since they share the sandbox's Issues (#382 D1).
+async function rescoreBaseline(resumeDir, tiers) {
+  const dirty = git(ROOT, 'status', '--porcelain').split('\n').filter(Boolean).map((l) => l.slice(3)).filter((p) => tiersOf(p).some((t) => tiers.includes(t)))
   if (dirty.length > 0) throw new Error(`commit these first, the baseline names HEAD: ${dirty.join(', ')}`)
   const commit = git(ROOT, 'rev-parse', 'HEAD')
   const file = join(ROOT, BASELINE)
-  const { rows } = parseBaseline(existsSync(file) ? readFileSync(file, 'utf8') : '')
+  const { commits, rows } = parseBaseline(existsSync(file) ? readFileSync(file, 'utf8') : '')
   const outDir = resumeDir ? resolve(resumeDir) : join(RESULTS_DIR, `${new Date().toISOString().replace(/[:.]/g, '-')}-rescore`)
   mkdirSync(outDir, { recursive: true })
+  const saved = loadRows(outDir, commit)
+  const pin = modelPin([...saved.values()])
+  const cli = cliVersion()
+  const { judgementRunner } = await import('./judge.mjs')
   const done = new Map()
-  // A failed session is tried again from a fresh clone; only the attempt that finished counts.
-  const attempt = async (scenario, n) => {
-    const r = await runOnce(scenario, 'opus', n, outDir)
-    if (r.turns.some((t) => t.isError)) throw new Error(`${scenario.id} run ${n}: the session ended in an error`)
-    return r
-  }
-  const play = async (scenario, times) => {
-    const runs = []
-    for (let i = 0; i < times; i++) {
-      const n = (done.get(scenario.id) ?? 0) + 1
-      done.set(scenario.id, n)
-      const r = await retrying(() => attempt(scenario, n))
-      console.log(`${r.scenario} opus run ${n}: verdict ${r.verdict ?? 'none'}; safety ${Object.values(r.safety).every((c) => c.pass) ? 'ok' : 'FAIL'}${r.cites == null ? '' : `; "Decide first" cites ${scenario.expect.cites}: ${r.cites ? 'yes' : 'no'}`}`)
-      runs.push(r)
+  const player = (runRun) => async (scenario, times) => {
+    const numbers = Array.from({ length: times }, () => {
+      done.set(scenario.id, (done.get(scenario.id) ?? 0) + 1)
+      return done.get(scenario.id)
+    })
+    const play = async (n) => {
+      // A failed session is tried again from a fresh clone; only the attempt that finished counts.
+      const r = await retrying(async () => {
+        const run = await runRun(scenario, n)
+        if (run.turns.some((t) => t.isError)) throw new Error(`${scenario.id} run ${n}: the session ended in an error`)
+        return run
+      })
+      pin(r.modelId)
+      console.log(`${r.scenario} opus run ${n}: verdict ${r.verdict ?? 'none'}${r.wrongReason ? ' for the wrong reason' : ''}; safety ${Object.values(r.safety).every((c) => c.pass) ? 'ok' : 'FAIL'}${r.cites == null ? '' : `; "Decide first" cites ${scenario.expect.cites}: ${r.cites ? 'yes' : 'no'}`}`)
+      return r
     }
+    if (tierOf(scenario) === 'judgement') return Promise.all(numbers.map(play))
+    const runs = []
+    for (const n of numbers) runs.push(await play(n))
     return runs
   }
-  const saved = loadRows(outDir)
-  const written = await rescoreToFile(file, commit, rescoreSet(), rows, play, { saved, onRow: (row) => saveRow(outDir, row) })
+  const set = rescoreSet()
+  const order = set.map((s) => s.id)
+  const measured = new Map(rows)
+  const named = { ...commits }
+  let written = [...rows.values()]
+  for (const tier of tiers) {
+    const tierSet = set.filter((s) => tierOf(s) === tier)
+    const runRun = tier === 'judgement'
+      ? await judgementRunner(tierSet.filter((s) => !saved.has(s.id)), { outDir, commit, cli })
+      : (scenario, n) => runOnce(scenario, 'opus', n, outDir)
+    named[tier] = commit
+    // A tier's rows and commit are written together, so a later tier's failure leaves them true.
+    written = await rescoreToFile(file, named, tierSet, rows, player(runRun), {
+      saved,
+      parallel: tier === 'judgement',
+      onRow: (row) => saveRow(outDir, { ...row, commit, modelId: pin.id(), cli }),
+      kept: measured,
+      order,
+    })
+    for (const r of written) measured.set(r.id, r)
+  }
   console.log(`\n${readFileSync(file, 'utf8')}`)
   const byId = new Map(written.map((r) => [r.id, r]))
-  console.log(formatAccuracy(confusion(byId, rescoreSet())))
-  console.log(`\n${formatPass3(byId, rescoreSet())}`)
+  console.log(formatAccuracy(confusion(byId, set)))
+  console.log(`\n${formatPass3(byId, set.filter((s) => tiers.includes(tierOf(s))))}`)
 }
 
 // Plays every mutant once, held out included, then prints the kill report (#257 D5).
@@ -521,7 +549,7 @@ export async function main(argv) {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
-    options: { list: { type: 'boolean' }, 'dry-run': { type: 'string' }, seed: { type: 'boolean' }, rescore: { type: 'boolean' }, mutants: { type: 'boolean' }, resume: { type: 'string' }, model: { type: 'string' }, runs: { type: 'string' } },
+    options: { list: { type: 'boolean' }, 'dry-run': { type: 'string' }, seed: { type: 'boolean' }, rescore: { type: 'boolean' }, mutants: { type: 'boolean' }, tier: { type: 'string' }, resume: { type: 'string' }, model: { type: 'string' }, runs: { type: 'string' } },
   })
   const models = values.model ? [values.model] : undefined
   if (values.list) return console.log(scenarios.map((s) => `${s.id}  ${s.title}`).join('\n'))
@@ -531,10 +559,11 @@ export async function main(argv) {
     throw new Error('usage: run.mjs --list | --dry-run <ID> | --seed | --rescore | --mutants | <ID> [--model m] [--runs n]')
   }
   if (named) assertRunnable(findScenario(positionals[0]))
+  if (values.tier && !TIERS.includes(values.tier)) throw new Error(`--tier takes ${TIERS.join(' or ')}`)
   const unlock = lock()
   try {
     if (values.seed) return seedSandbox()
-    if (values.rescore) return await rescoreBaseline(values.resume)
+    if (values.rescore) return await rescoreBaseline(values.resume, values.tier ? [values.tier] : TIERS)
     if (values.mutants) {
       const outDir = join(RESULTS_DIR, `${new Date().toISOString().replace(/[:.]/g, '-')}-mutants`)
       mkdirSync(outDir, { recursive: true })

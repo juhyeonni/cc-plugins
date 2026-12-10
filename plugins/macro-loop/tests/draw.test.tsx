@@ -1,8 +1,8 @@
 // The band drawn through the engine from real-shaped events (#108). Run with
-// `claude plugin test plugins/macro-loop-band`; the pure rules are in tests/macro-loop-band.
+// `claude plugin test plugins/macro-loop`; the pure rules are in tests/macro-loop/band.test.mjs.
 import { expect, mock, test } from 'claude-code/testing'
 
-const PLUGIN = 'macro-loop-band'
+const PLUGIN = 'macro-loop'
 const SESSION = { surface: 'terminal', isInteractive: true, cwd: '/work' } as const
 const PROPS = {
   hasSurvey: false,

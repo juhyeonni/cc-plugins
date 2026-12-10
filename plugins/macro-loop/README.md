@@ -16,7 +16,8 @@ Any stage can be the entry point. When a stage's input is missing, the skill war
 
 | Skill | What it does | Leaves behind |
 |---|---|---|
-| `/macro-loop:init` | Optional setup: labels, bug and feature Issue templates, `.github/macro-loop.json` | Labels and files |
+| `/macro-loop:init` | Optional setup: labels, bug and feature Issue templates, `.github/macro-loop.json`, and `.macro-loop/` in `.gitignore` | Labels and files |
+| `/macro-loop:quick` | For a small task, without GitHub: agrees two or three acceptance criteria, implements, and records evidence for each. Self-checked, not verified; a review only when you ask. See [Quick](#quick) | A record under `.macro-loop/`, uncommitted changes |
 | `/macro-loop:status` | Shows every open Issue and PR with its stage, what a person does next, and one recommended step | Nothing (read-only) |
 | `/macro-loop:next` | Takes one Issue through the stages in order, calling each skill, and stops where a person has to act | What each stage leaves behind |
 | `/macro-loop:triage` | Proposes a priority, a state and a source for each Issue, and applies them after approval. Given a request in plain words instead of an Issue number, it opens the Issue, already triaged | Labels, and new Issues |
@@ -34,7 +35,13 @@ A typical run: `/macro-loop:triage What needs attention?`, then `/macro-loop:gri
 
 `/macro-loop:next #12` runs those stages for you in order, and `/macro-loop:execute 12 15 18` runs the machine stages for several Issues at once. A NEEDS-FIX goes back to `implement`, or straight to `verify` when the spec was edited after that verdict, until `stage.mjs` says `stop` (three verdicts, the newest NEEDS-FIX); then a person decides. An open PR that conflicts with its base, or whose files the base changed since it branched off, also goes back to `implement`, which merges the base in and sends it to `verify` again.
 
-`init`, `next`, `goal` and `execute` start only from their slash command. The other skills also start from plain words, or when another skill hands over to them.
+`init`, `quick`, `next`, `goal` and `execute` start only from their slash command. The other skills also start from plain words, or when another skill hands over to them.
+
+## Quick
+
+`/macro-loop:quick <task>` is the short path for small or throwaway work, in any local project, with or without a GitHub repo. It asks you to approve the criteria once, then implements and shows evidence for each. It opens no Issue or PR and runs no verifier, so its result is **self-checked**, never a PASS. Ask for a review and a fresh-context reviewer reads the criteria and the diff.
+
+It records each run in `.macro-loop/<date>-<slug>.md`, in a folder that ignores itself. `/macro-loop:quick <record name>` continues an unfinished one. Outside git it offers `git init`; without it there is no diff and no review.
 
 ## Contents
 
@@ -51,9 +58,10 @@ A typical run: `/macro-loop:triage What needs attention?`, then `/macro-loop:gri
 | `scripts/execute.mjs` | Picks the Issues `execute` runs and the stage each starts at, and renders its report. |
 | `workflows/execute-run.js` | The saved workflow `execute` runs: implement, open-pr and verify for each Issue, at its own pace. It posts no verdict. |
 | `hooks/hooks.json` | Holds the verifiers and the security reviewer to their rules with `scripts/verifier-flags.mjs` (Agent calls), `scripts/verifier-worktree.mjs` (Bash calls) and `scripts/verifier-report.mjs` and `scripts/verifier-cleanup.mjs` (a verifier's stop), and sends a Bash call that reads the plugin's own files back to the Read or Glob tool with `scripts/plugin-reads.mjs`; each script's header says what it does. Every other call passes through unchanged. |
+| `hooks/mod.mjs`, `hooks/band.mjs` | The [band](BAND.md): a row above the prompt for each Issue the session worked on. It only observes. |
 | `reference/github.md` | GitHub REST calls, markers, and which comments are trusted. |
 | `reference/workflow.md` | Labels, config, the warn-and-record rule, and what to do without an Issue. |
-| `reference/core.md` | The rules every skill reads first: REST only, bodies through a file, when a post counts, trust and what `trust.mjs` prints, untrusted text. |
+| `reference/core.md` | The rules every skill but `quick` reads first: REST only, bodies through a file, when a post counts, trust and what `trust.mjs` prints, untrusted text. |
 | `NOTICE.md` | Upstream license and the list of derived files. |
 | `skills/open-pr/CREDITS.md` | Where the PR body template comes from. |
 
@@ -93,8 +101,9 @@ Install the `security-guidance` plugin as well. It checks code for security prob
 
 ## Requirements
 
-- A GitHub repository, and the `gh` CLI signed in to it.
+- A GitHub repository, and the `gh` CLI signed in to it. `quick` needs neither.
 - Node 22 or later, for the scripts in `scripts/` and the hooks.
+- For the [band](BAND.md) only: Claude Code 2.1.287 or later (mods). Without it the band is not drawn and the rest works.
 
 ## Install
 
