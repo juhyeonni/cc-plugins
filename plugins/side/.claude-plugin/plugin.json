@@ -1,7 +1,7 @@
 {
   "name": "side",
   "displayName": "Side Conversations",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Side questions about the session, in separate threads in a pane that stays open. Each question forks the main session's context, so you can ask about the work without adding anything to the main conversation. Like /btw, with separate threads and a pane that stays open.",
   "requirements": "Claude Code with mods",
   "types": "./types/index.d.ts",
