@@ -12,6 +12,8 @@ This skill stands outside the Issue pipeline: it makes no GitHub call, and `refe
 
 The argument is a task, or the name of a record under `.macro-loop/`. For a record whose `Status:` is `open`, read it and go on at step 3: its criteria are already approved. With no argument, list the open records and ask which one, or what the task is.
 
+Each Bash call is one command, run as written: no `;`, `&&`, `cd` or added `echo`. Those stop the run at a permission prompt.
+
 The project root is what `git rev-parse --show-toplevel` prints, or the current folder without git.
 
 ## 1. Agree the criteria

@@ -20,7 +20,7 @@ const BUDGETS = {
   'skills/init/SKILL.md': 8200,
   'skills/next/SKILL.md': 9725,
   'skills/open-pr/SKILL.md': 14594,
-  'skills/quick/SKILL.md': 3800,
+  'skills/quick/SKILL.md': 3950,
   'skills/research/SKILL.md': 11500,
   'skills/spec/SKILL.md': 20109,
   'skills/status/SKILL.md': 7420,
