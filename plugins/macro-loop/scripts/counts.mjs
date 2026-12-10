@@ -46,12 +46,13 @@ function senderOf(e) {
 // A message typed while the run was working is delivered as an attachment, not a user record.
 const isQueued = (e) => e.type === 'attachment' && e.attachment?.type === 'queued_command' && e.attachment.commandMode === 'prompt' && e.attachment.origin?.kind === 'human'
 
-function walk(records) {
-  const state = { round: false, work: null, pending: null }
+// `copied` records still set the state, but another session's comment has already counted them.
+function walk(records, copied) {
+  const state = { round: false, work: null, pending: null, live: true }
   const found = { messages: 0, questions: 0, marked: false, unknownInput: false, interventions: [], timeline: [] }
   const uses = new Map()
   const intervene = (round, work) => {
-    if (!round) found.interventions.push({ work })
+    if (!round && state.live) found.interventions.push({ work })
   }
   const mark = (text) => {
     const work = [...text.matchAll(WORK)].at(-1)?.[1]
@@ -64,13 +65,13 @@ function walk(records) {
   const endTurn = () => {
     const { pending } = state
     state.pending = null
-    if (!pending || pending.round || !asks(pending.text)) return
+    if (!pending?.live || pending.round || !asks(pending.text)) return
     found.questions++
-    intervene(false, pending.work)
+    found.interventions.push({ work: pending.work })
   }
   const message = (isInvocation) => {
     endTurn()
-    found.messages++
+    if (state.live) found.messages++
     if (!isInvocation) intervene(state.round, state.work)
     state.round = false
   }
@@ -79,14 +80,14 @@ function walk(records) {
     for (const part of partsOf(e)) {
       if (part.type === 'text' && part.text.trim()) {
         mark(part.text)
-        state.pending = { text: part.text, round: state.round, work: state.work }
+        state.pending = { text: part.text, round: state.round, work: state.work, live: state.live }
       }
       if (part.type !== 'tool_use') continue
       state.pending = null
       uses.set(part.id, part.name)
       if (part.name !== 'AskUserQuestion') continue
       for (const q of part.input?.questions ?? []) mark(String(q.question ?? ''))
-      if (state.round) continue
+      if (state.round || !state.live) continue
       found.questions++
       intervene(false, state.work)
     }
@@ -102,10 +103,11 @@ function walk(records) {
     const sender = senderOf(e)
     if (sender === 'person') return message(isGoal(textOf(e)))
     endTurn()
-    if (sender === 'unknown') found.unknownInput = true
+    if (sender === 'unknown' && state.live) found.unknownInput = true
   }
 
   for (const e of records) {
+    state.live = !copied.has(e.uuid)
     if (isQueued(e)) message(false)
     else if (e.isMeta || e.isCompactSummary) continue
     else if (e.type === 'assistant') fromAgent(e)
@@ -124,16 +126,17 @@ const unreadable = (children) => ({
 })
 
 // `main` holds the session's transcript records, `side` its subagents'.
-export function analyze(main, side, children) {
+export function analyze(main, side, children, copied = new Set()) {
   const start = main.findIndex((e) => e.type === 'user' && !e.isMeta && !isResult(e) && isGoal(textOf(e)))
   if (start < 0) return unreadable(children)
   const run = main.slice(start).filter((e) => !e.isSidechain)
-  const found = walk(run)
+  const found = walk(run, copied)
+  const own = run.filter((e) => e.timestamp && !copied.has(e.uuid))
+  const minutes = own.length ? (Date.parse(own.at(-1).timestamp) - Date.parse(own[0].timestamp)) / 60000 : 0
   const began = Date.parse(run[0].timestamp)
-  const ended = Date.parse(run.findLast((e) => e.timestamp)?.timestamp)
 
   // A person's only way into a subagent is a permission prompt.
-  const inSide = [...main.filter((e) => e.isSidechain), ...side].filter((e) => !(Date.parse(e.timestamp) < began))
+  const inSide = [...main.filter((e) => e.isSidechain), ...side].filter((e) => !copied.has(e.uuid) && !(Date.parse(e.timestamp) < began))
   let untimed = false
   for (const e of inSide.filter((r) => isResult(r) && byPerson(r))) {
     const at = Date.parse(e.timestamp)
@@ -153,7 +156,7 @@ export function analyze(main, side, children) {
   return {
     messages: found.unknownInput ? UNKNOWN : found.messages,
     questions: found.marked ? found.questions : UNKNOWN,
-    minutes: Number.isFinite(ended - began) ? Math.round((ended - began) / 60000) : UNKNOWN,
+    minutes: Number.isFinite(minutes) ? Math.round(minutes) : UNKNOWN,
     children: values,
   }
 }
@@ -175,15 +178,28 @@ function readSession(id, configDir) {
   return { main, side: files.sort().flatMap((f) => parseLines(join(sub, f))).filter(fresh) }
 }
 
-export function sessionCounts(id, configDir, children) {
+// A resumed or forked session's transcript repeats an earlier one's records. Those are left to
+// the earlier session when it has posted its counts, so that they are summed once.
+function copiedFrom(main, id, configDir, posted) {
+  const earlier = main.flatMap((e) => (e.type === 'derived-from' ? (e.sessions ?? []).map((s) => s.id) : [e.session_id]))
+  const counted = [...new Set(earlier)].filter((other) => other && other !== id && posted.has(sessionKey(other)))
+  return new Set(
+    counted.flatMap((other) => {
+      const { main: records, side } = readSession(other, configDir)
+      return [...records, ...side].map((e) => e.uuid).filter(Boolean)
+    }),
+  )
+}
+
+// `posted` holds the keys of the other sessions whose counts are on the tracking Issue.
+export function sessionCounts(id, configDir, children, posted = new Set()) {
   if (!id) return unreadable(children)
-  let session
   try {
-    session = readSession(id, configDir)
+    const { main, side } = readSession(id, configDir)
+    return analyze(main, side, children, copiedFrom(main, id, configDir, posted))
   } catch {
     return unreadable(children)
   }
-  return analyze(session.main, session.side, children)
 }
 
 export function commentBody(key, { messages, questions, minutes, children }) {
@@ -236,9 +252,10 @@ function run(argv) {
 
   const id = process.env.CLAUDE_CODE_SESSION_ID
   const key = sessionKey(id)
-  const own = sessionCounts(id, process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), children)
   const { counts } = countsOf(all, trusted)
-  const others = counts.filter((c) => c.session !== key).map((c) => parseCounts(bodyOf(c.comment)))
+  const posted = counts.filter((c) => c.session !== key)
+  const own = sessionCounts(id, process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), children, new Set(posted.map((c) => c.session)))
+  const others = posted.map((c) => parseCounts(bodyOf(c.comment)))
   const total = combine([...others, own], children)
   const passed = recordsOf(all, trusted)
     .records.filter((r) => /^Verdict:[ \t]*PASS\b/m.test(bodyOf(r.comment)))

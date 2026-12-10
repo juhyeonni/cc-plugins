@@ -38,7 +38,7 @@ test('AC1: machine turns and everything before the goal invocation are left out'
     user(25, 'another session says hi', { origin: { kind: 'peer' } }),
     says(40, 'Done.'),
   ]
-  const r = analyze(main, [], [12])
+  const r = sessionCounts('s1', configWith('s1', lines(main)), [12])
   assert.deepEqual([r.messages, r.questions, r.minutes], [2, 0, 30])
 })
 
@@ -106,6 +106,17 @@ test('AC3: a permission a person gave inside a subagent counts for the work unde
   const side = [calls(14, 's'), result(15, 's', 'user_permanent')]
   const r = analyze([...interview, says(13, 'Macro-loop work: #12'), says(30, 'Macro-loop work: #13')], side, [12, 13])
   assert.deepEqual(r.children, { 12: 'yes', 13: 'no' })
+})
+
+test('AC4: records a resumed session repeats are counted once, by the session that posted them', () => {
+  const first = [...interview, says(13, 'Macro-loop work: #12'), human(14, 'hm')].map((r, i) => ({ ...r, uuid: `u${i}` }))
+  const later = [says(20, 'Macro-loop work: #13'), human(21, 'and this')].map((r, i) => ({ ...r, uuid: `v${i}` }))
+  const config = configWith('s1', lines(first))
+  writeFileSync(join(config, 'projects', 'p', 's2.jsonl'), lines([...first.map((r) => ({ ...r, session_id: 's1' })), ...later]))
+  const posted = sessionCounts('s2', config, [12, 13], new Set([sessionKey('s1')]))
+  assert.deepEqual([posted.messages, posted.minutes, posted.children], [1, 1, { 12: 'no', 13: 'yes' }])
+  const alone = sessionCounts('s2', config, [12, 13])
+  assert.deepEqual([alone.messages, alone.minutes, alone.children], [4, 11, { 12: 'yes', 13: 'yes' }])
 })
 
 const session = (messages, children) => parseCounts(commentBody('0123456789ab', { messages, questions: 1, minutes: 5, children }))
