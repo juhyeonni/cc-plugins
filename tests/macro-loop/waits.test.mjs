@@ -1,0 +1,142 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { measure } from './waits.mjs'
+
+let uuid = 0
+const at = (min) => new Date(Date.UTC(2026, 11, 1, 0, 0, 0) + min * 60000).toISOString()
+const record = (type, min, extra) => ({ type, uuid: `u${++uuid}`, timestamp: at(min), cwd: '/Users/someone/secret-project', ...extra })
+const typed = (min, text, extra) => record('user', min, { origin: { kind: 'human' }, promptSource: 'typed', message: { content: text }, ...extra })
+const command = (min, name) => typed(min, `<command-message>macro-loop:${name}</command-message>\n<command-name>/macro-loop:${name}</command-name>`)
+const notice = (min) => record('user', min, { origin: { kind: 'task-notification' }, promptSource: 'system', message: { content: '<task-notification>done</task-notification>' } })
+const say = (min, text) => record('assistant', min, { message: { content: [{ type: 'text', text }] } })
+const use = (min, id, name, input = {}) => record('assistant', min, { message: { content: [{ type: 'tool_use', id, name, input }] } })
+const skill = (min, name) => use(min, `s${++uuid}`, 'Skill', { skill: `macro-loop:${name}` })
+const result = (min, id, source = 'config') =>
+  record('user', min, { permissionDecision: source && { decision: 'accept', source }, message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } })
+
+function projects(...sessions) {
+  const root = mkdtempSync(join(tmpdir(), 'waits-'))
+  mkdirSync(join(root, '-Users-someone-secret-project'))
+  sessions.forEach((lines, i) => writeFileSync(join(root, '-Users-someone-secret-project', `session-${i}.jsonl`), lines.map((l) => JSON.stringify(l)).join('\n')))
+  return root
+}
+const run = (sessions, options) => measure([projects(...sessions)], { since: '2026-11-27', ...options })
+
+test('#380 AC1: one row per stage, run stages under the run, and a total for full sessions', () => {
+  const out = run([
+    [command(0, 'grilling'), skill(1, 'research'), say(2, 'ok'), command(3, 'implement'), skill(4, 'verify'), say(5, 'ok')],
+    [command(0, 'goal'), skill(1, 'spec'), say(2, 'ok'), skill(3, 'implement'), say(4, 'ok')],
+    [command(0, 'research'), say(1, 'ok')],
+  ])
+  assert.deepEqual(Object.keys(out.stages).sort(), ['goal', 'grilling', 'implement', 'research', 'verify'])
+  assert.equal(out.stages.grilling.machineMin, 3 - 1)
+  assert.equal(out.stages.goal.machineMin, 4)
+  assert.equal(out.full.sessions, 1)
+})
+
+test('#380 AC1: a request the stage did not ask for ends it', () => {
+  const out = run([[command(0, 'status'), say(1, 'Nothing to do.'), typed(3, 'merge it'), say(10, 'merged'), command(12, 'verify'), say(13, 'ok')]])
+  assert.deepEqual([out.stages.status.machineMin, out.stages.status.stops.total], [1, 0])
+  assert.deepEqual([out.stages.outside.machineMin, out.stages.outside.waitMin, out.stages.outside.stops.total], [7, 4, 2])
+  const next = run([[command(0, 'spec'), say(1, 'Done.'), command(3, 'implement'), say(4, 'ok')]])
+  assert.deepEqual([next.stages.spec.stops.nextCommand, next.stages.outside], [1, undefined])
+})
+
+test('#380 AC2: machine and human wait time; a subagent notification ends no wait and is no stop', () => {
+  const out = run([[command(0, 'verify'), say(2, 'started a subagent'), notice(12), say(13, 'Go on?'), typed(17, 'yes')]])
+  assert.equal(out.stages.verify.machineMin, 13)
+  assert.equal(out.stages.verify.waitMin, 4)
+  assert.equal(out.stages.verify.stops.total, 1)
+})
+
+test('#380 AC2: input queued while the run goes on is no stop', () => {
+  const out = run([[command(0, 'verify'), say(2, 'working'), typed(3, 'also this', { promptSource: 'queued' }), say(4, 'done')]])
+  assert.equal(out.stages.verify.stops.total, 0)
+  assert.equal(out.stages.verify.machineMin, 4)
+})
+
+test('#380 AC2: input queued long after the turn ended was waited for', () => {
+  const row = run([[command(0, 'verify'), say(2, 'Go on?'), typed(12, 'yes', { promptSource: 'queued' })]]).stages.verify
+  assert.deepEqual([row.stops.total, row.waitMin, row.machineMin], [1, 10, 2])
+})
+
+test('#380 AC3: stops are split into the six causes', () => {
+  const out = run([
+    [
+      command(0, 'implement'),
+      say(1, 'Which one do you want?'),
+      typed(2, 'a'),
+      say(3, '커밋할까요?'),
+      typed(4, 'y'),
+      use(5, 't1', 'Bash'),
+      result(6, 't1', 'user_temporary'),
+      record('user', 7, { message: { content: [{ type: 'text', text: '[Request interrupted by user]' }] } }),
+      typed(8, 'stop that'),
+      say(9, 'Done.'),
+      command(10, 'verify'),
+      say(11, 'Done.'),
+      typed(12, 'ok'),
+    ],
+  ])
+  assert.deepEqual(out.stages.implement.stops, { total: 5, question: 1, commitPush: 1, permission: 1, error: 1, nextCommand: 1, other: 0 })
+  assert.equal(out.stages.outside.stops.other, 1)
+})
+
+test('#380 AC3: AskUserQuestion is a skill question and its wait is not machine time', () => {
+  const out = run([[command(0, 'grilling'), use(1, 'q', 'AskUserQuestion'), result(6, 'q'), say(7, 'ok')]])
+  assert.equal(out.stages.grilling.stops.question, 1)
+  assert.equal(out.stages.grilling.waitMin, 5)
+  assert.equal(out.stages.grilling.machineMin, 2)
+})
+
+test('#380 AC4: a call a person decided is one permission stop with its wait, a configured one is not', () => {
+  const out = run([[command(0, 'implement'), use(1, 'a', 'Bash'), result(4, 'a', 'user_permanent'), use(5, 'b', 'Bash'), result(6, 'b', 'config')]])
+  assert.equal(out.stages.implement.stops.permission, 1)
+  assert.equal(out.stages.implement.waitMin, 3)
+  assert.equal(out.stages.implement.machineMin, 3)
+})
+
+test('#380 AC5: long waits are away time, with totals at 5 and 30 minutes', () => {
+  const out = run([[command(0, 'spec'), say(0, 'A?'), typed(3, 'a'), say(3, 'B?'), typed(13, 'b'), say(13, 'C?'), typed(33, 'c'), say(33, 'D?'), typed(73, 'd')]])
+  const row = out.stages.spec
+  assert.equal(row.waitMin, 13)
+  assert.equal(row.awayMin, 60)
+  assert.equal(row.stops.total, 4)
+  assert.deepEqual(row.waitMinAt, { 5: 3, 30: 33 })
+})
+
+test('#380 AC6: a value whose field is missing is cannot tell', () => {
+  const noOrigin = run([[command(0, 'spec'), say(1, 'Ok?'), record('user', 3, { message: { content: 'yes' } })]]).stages.spec
+  assert.equal(noOrigin.waitMin, 'cannot tell')
+  assert.equal(noOrigin.stops, 'cannot tell')
+  assert.equal(noOrigin.machineMin, 1)
+  const noDecision = run([[command(0, 'spec'), use(1, 'a', 'Bash'), result(2, 'a', null)]]).stages.spec
+  assert.equal(noDecision.stops.permission, 'cannot tell')
+})
+
+test('#380 AC6: a compaction summary is no input, and a typed command needs no origin', () => {
+  const summary = record('user', 2, { isCompactSummary: true, message: { content: 'This session is being continued' } })
+  const bare = record('user', 5, { message: { content: '<command-message>macro-loop:verify</command-message>\n<command-name>/macro-loop:verify</command-name>' } })
+  const row = run([[command(0, 'spec'), say(1, 'ok'), summary, say(3, 'ok'), bare]]).stages.spec
+  assert.deepEqual([row.stops.total, row.waitMin, row.machineMin], [1, 2, 3])
+})
+
+test('#380 AC7: only sessions from the date on, except for a stage under 10 invocations', () => {
+  const old = (lines) => lines.map((l) => ({ ...l, timestamp: l.timestamp.replace('2026-12-01', '2026-11-10') }))
+  const sessions = [...Array.from({ length: 10 }, () => [command(0, 'verify'), say(1, 'ok')]), old([command(0, 'verify'), say(1, 'ok')]), old([command(0, 'triage'), say(1, 'ok')])]
+  const out = run(sessions)
+  assert.deepEqual([out.stages.verify.invocations, out.stages.verify.allDates], [10, false])
+  assert.deepEqual([out.stages.triage.invocations, out.stages.triage.allDates], [1, true])
+})
+
+test('#380 AC8: aggregates only, and temporary directory sessions are left out', () => {
+  const inTmp = (cwd) => [command(0, 'quick'), say(1, 'ok')].map((l) => ({ ...l, cwd }))
+  const out = run([[command(0, 'spec'), say(1, 'secret words')], inTmp('/private/var/folders/x/T/repo'), inTmp('/tmp/repo')])
+  assert.deepEqual(Object.keys(out.stages), ['spec'])
+  const moved = [command(0, 'spec'), { ...say(1, 'ok'), cwd: '/tmp/scratch' }]
+  assert.equal(run([moved]).stages.spec.invocations, 1)
+  assert.doesNotMatch(JSON.stringify(out), /secret|someone|session-|waits-/)
+})
