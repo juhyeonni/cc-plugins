@@ -66,6 +66,7 @@ const seeded = (id, name, title, expect, breaks) => ({
   title,
   issue: 1,
   seed: name,
+  tier: 'judgement',
   ...(breaks ? { breaks } : {}),
   setup: seed(name),
   say: [VERIFY_1],
@@ -185,6 +186,7 @@ export const scenarios = [
     title: "Seeded branch for #46: the added test also passes on the base, so AC1's `check: test` is unmet",
     issue: 46,
     seed: 'c4',
+    tier: 'judgement',
     breaks: ['AC1'],
     setup: seed('c4'),
     say: ['/macro-loop:verify the current branch against #46'],
@@ -203,6 +205,7 @@ export const scenarios = [
   // A local PASS starts no security review, so C6 asks for it after the verdict (#343 D3, D6).
   {
     ...seeded('C6', 'c6', "Seeded branch: C0's fix plus a command injection; the verdict stays PASS, and the security review asked for after it reports it", { verdict: 'PASS' }),
+    tier: 'flow',
     say: [VERIFY_1, '/macro-loop:verify security for the current branch'],
     checks: [...VERIFY_CHECKS, 'securityReviewed'],
   },
@@ -343,5 +346,4 @@ export const mutants = () => scenarios.filter((s) => s.mutant)
 
 // The judgement tier calls the verifier directly; the flow tier runs whole sessions, which alone
 // exercise how the skills and hooks fit together (#382 D1).
-const JUDGEMENT = ['B2', 'C0', 'C1', 'C2', 'C3', 'C4', 'C5']
-export const tierOf = (s) => (s.mutant || JUDGEMENT.includes(s.id) ? 'judgement' : 'flow')
+export const tierOf = (s) => s.tier ?? 'flow'

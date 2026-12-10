@@ -16,7 +16,8 @@ const perTier = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : { 
 // changedSince: the verifier paths changed between a tier's commit and the head; inHistory: whether
 // that commit is in the branch. Either may be given per tier, or once for both (#382 D8).
 // release: the PR changes the macro-loop manifest's version (#278).
-export function check({ touched, body = '', baseline = null, changedSince = [], inHistory = false, release = false }) {
+// previous: the baseline at the merge base. A tier whose commit differs from it was rescored by this PR.
+export function check({ touched, body = '', baseline = null, previous = null, changedSince = [], inHistory = false, release = false }) {
   const history = perTier(inHistory)
   const since = perTier(changedSince)
   const changed = (tier) => (since[tier] ?? []).filter((p) => tiersOf(p).includes(tier))
@@ -34,31 +35,34 @@ export function check({ touched, body = '', baseline = null, changedSince = [], 
     }
   }
   const paths = touched.filter(isVerifierPath)
-  if (paths.length === 0) return { ok: true, message: 'no verifier path changed' }
-  const tiers = TIERS.filter((tier) => paths.some((p) => tiersOf(p).includes(tier)))
+  const rescored = touched.includes(BASELINE) && baseline
+    ? TIERS.filter((tier) => baseline.commits[tier] && baseline.commits[tier] !== previous?.commits[tier])
+    : []
+  if (paths.length === 0 && rescored.length === 0) return { ok: true, message: 'no verifier path changed' }
   const text = String(body).replace(/\r/g, '')
+  // A skip line excuses a missing rescore, never a regression the PR's own rescore wrote (#382 D4).
+  const measured = (id) => {
+    const scenario = scenarios.find((s) => s.id === id)
+    return rescored.length > 0 && (!scenario || rescored.includes(tierOf(scenario)))
+  }
+  const unaccepted = [...(baseline?.rows.values() ?? [])]
+    .filter((r) => r.regression && measured(r.id))
+    .map((r) => r.id)
+    .filter((id) => !new RegExp(`^Suite: accepted regression ${DASH} ${id}: \\S`, 'm').test(text))
+  if (unaccepted.length > 0) {
+    return { ok: false, message: `confirmed regression with no \`Suite: accepted regression — <scenario>: <reason>\` line: ${unaccepted.join(', ')}` }
+  }
   const skip = SKIP.exec(text)
   const reason = skip && (skip[1] ?? skip[2]).trim()
   if (reason) return { ok: true, message: `rescore skipped: ${reason}` }
   if (skip) return { ok: false, message: '`Suite: skipped` has no reason' }
+  const tiers = TIERS.filter((tier) => rescored.includes(tier) || paths.some((p) => tiersOf(p).includes(tier)))
   if (!baseline) {
     return { ok: false, message: `these paths change the verifier: ${paths.join(', ')}. Run \`${rescoreCommand(tiers)}\` and commit ${BASELINE}, or add a body line \`Suite: skipped — <reason>\`.` }
   }
   for (const tier of tiers) {
     const why = stale(tier)
     if (why) return { ok: false, message: `${why}. Rescore: ${rescoreCommand([tier])}` }
-  }
-  // A row of a tier this PR did not rescore was accepted by the PR that measured it.
-  const measured = (id) => {
-    const scenario = scenarios.find((s) => s.id === id)
-    return !scenario || tiers.includes(tierOf(scenario))
-  }
-  const unaccepted = [...baseline.rows.values()]
-    .filter((r) => r.regression && measured(r.id))
-    .map((r) => r.id)
-    .filter((id) => !new RegExp(`^Suite: accepted regression ${DASH} ${id}: \\S`, 'm').test(text))
-  if (unaccepted.length > 0) {
-    return { ok: false, message: `confirmed regression with no \`Suite: accepted regression — <scenario>: <reason>\` line: ${unaccepted.join(', ')}` }
   }
   return { ok: true, message: `rescored at ${[...new Set(tiers.map((t) => baseline.commits[t]))].join(' and ')}` }
 }
@@ -82,8 +86,12 @@ function collect(base, head) {
   const touched = lines(git('diff', '--name-only', `${base}...${head}`))
   const release = touched.includes(MANIFEST) && versionAt(git('merge-base', base, head)) !== versionAt(head)
   if (!touched.includes(BASELINE) && !release) return { touched }
-  const shown = spawnSync('git', ['show', `${head}:${BASELINE}`], { encoding: 'utf8' })
-  const baseline = parseBaseline(shown.status === 0 ? shown.stdout : '')
+  const baselineAt = (rev) => {
+    const shown = spawnSync('git', ['show', `${rev}:${BASELINE}`], { encoding: 'utf8' })
+    return parseBaseline(shown.status === 0 ? shown.stdout : '')
+  }
+  const baseline = baselineAt(head)
+  const previous = baselineAt(git('merge-base', base, head))
   const inHistory = {}
   const changedSince = {}
   for (const tier of TIERS) {
@@ -91,7 +99,7 @@ function collect(base, head) {
     inHistory[tier] = commit != null && spawnSync('git', ['merge-base', '--is-ancestor', commit, head]).status === 0
     changedSince[tier] = inHistory[tier] ? lines(git('diff', '--name-only', commit, head)).filter(isVerifierPath) : []
   }
-  return { touched, baseline, inHistory, changedSince, release }
+  return { touched, baseline, previous, inHistory, changedSince, release }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

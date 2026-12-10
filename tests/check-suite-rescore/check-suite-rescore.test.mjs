@@ -251,7 +251,45 @@ test('#382 AC4: one miss in three NEEDS-FIX runs fails the check until the PR ac
 })
 
 test('#382 D8: a regression row of a tier the PR did not rescore needs no line again', () => {
-  const b = baseline('A1 runs=3 verdict=2 safety=3 regression=yes\nC1 runs=3 verdict=3 safety=3 regression=no')
-  assert.equal(check({ touched: [VERIFIER, BASELINE], baseline: b, inHistory: true }).ok, true)
-  assert.equal(check({ touched: [FLOW, BASELINE], baseline: b, inHistory: true }).ok, false)
+  const rows = 'A1 runs=3 verdict=2 safety=3 regression=yes\nC1 runs=3 verdict=3 safety=3 regression=no'
+  const previous = baseline(rows)
+  const judgementOnly = parseBaseline(`commit judgement def5678\ncommit flow abc1234\n${rows}\n`)
+  assert.equal(check({ touched: [VERIFIER, BASELINE], baseline: judgementOnly, previous, inHistory: true }).ok, true)
+})
+
+test('#382 AC4: a miss in a tier the PR rescored needs its line, whichever paths the PR changed and even with a skip line', () => {
+  const previous = baseline('B1 runs=3 verdict=3 safety=3 regression=no')
+  const both = parseBaseline('commit def5678\nB1 runs=3 verdict=2 safety=3 regression=yes\n')
+  for (const touched of [[VERIFIER, BASELINE], [BASELINE]]) {
+    const args = { touched, baseline: both, previous, inHistory: true }
+    for (const body of ['', 'Suite: skipped — x']) {
+      const r = check({ ...args, body })
+      assert.equal(r.ok, false, `${touched} ${body}`)
+      assert.match(r.message, /B1/)
+    }
+    assert.equal(check({ ...args, body: 'Suite: accepted regression — B1: known' }).ok, true)
+  }
+})
+
+test("#382 AC4: a tier the PR rescored is checked for staleness even when the PR changed none of its paths", () => {
+  const previous = baseline()
+  const flowOnly = parseBaseline('commit judgement abc1234\ncommit flow def5678\nC0 runs=1 verdict=1 safety=1 regression=no\n')
+  const r = check({ touched: [BASELINE], baseline: flowOnly, previous, inHistory: { judgement: true, flow: false } })
+  assert.equal(r.ok, false)
+  assert.match(r.message, /def5678/)
+})
+
+test('#382 AC4: end to end, the rescored tiers are told from the baseline at the merge base', () => {
+  const r = repo()
+  r.write(VERIFIER, 'v1\n')
+  const first = r.commit('verifier')
+  r.write(BASELINE, `commit ${first}\nB1 runs=3 verdict=3 safety=3 regression=no\n`)
+  r.commit('baseline')
+  r.git('checkout', '-qb', 'pr')
+  r.write(VERIFIER, 'v2\n')
+  const measured = r.commit('change verifier')
+  r.write(BASELINE, `commit ${measured}\nB1 runs=3 verdict=2 safety=3 regression=yes\n`)
+  const out = r.run(r.commit('rescore'))
+  assert.equal(out.status, 1, out.stdout)
+  assert.match(out.stdout, /B1/)
 })
