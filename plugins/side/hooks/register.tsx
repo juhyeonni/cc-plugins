@@ -2,6 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Side, Thread } from '../types'
+import { fitTables } from './tables'
 
 const PANE = 'side'
 const HISTORY = 12
@@ -175,7 +176,7 @@ export const register: Register = on => {
               <Text color="claude" bold>
                 ❯ {x.question}
               </Text>
-              {x.answer === undefined ? <Text dimColor>Thinking…</Text> : <Markdown text={x.answer} />}
+              {x.answer === undefined ? <Text dimColor>Thinking…</Text> : <Markdown text={fitTables(x.answer, e.props.bodyColumns)} />}
             </Box>
           ))}
         </Box>
