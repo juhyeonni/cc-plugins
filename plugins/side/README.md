@@ -8,10 +8,12 @@ Ask side questions about the current session in a pane that stays open, with fol
 |---|---|
 | Open the pane | `/side`, or `/side <question>` to ask right away |
 | Ask or follow up | Type in the pane and press `Enter` |
-| New thread / delete thread | `+` / `delete` (or `n` / `d` outside the input) |
+| New thread / delete thread | Click `+` / the `×` on the current tab |
+| Delete all threads | Click `clear` |
 | Switch threads | Click a tab (or `1`–`9` outside the input) |
 | Back to the main prompt | `Esc`; the pane stays open |
 | Return to the pane | Click it, or `Ctrl+X Tab` |
+| Close the pane | Click its close mark, or `Ctrl+X x` |
 
 ## How it works
 

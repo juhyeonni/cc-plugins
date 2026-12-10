@@ -47,5 +47,12 @@ test('threads keep their own history, and delete removes one', async ($, on) => 
 
   await ui.press({ key: 'delete' })
   expect(await ui.find({ type: 'Text', text: /second/ })).toBeDefined()
+
+  await ui.press({ key: 'new' })
+  await ui.press({ key: 'clear' })
+  expect(await ui.find({ type: 'Text', text: /Ask about this session/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /second/ })).toBeUndefined()
+  await send('ask-4', 'fresh')
+  expect(prompts[3]).not.toContain('Q: first')
   await ui.unmount()
 })
