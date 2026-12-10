@@ -85,6 +85,15 @@ test('#380 AC2: a local command record does not cut a wait short', () => {
   assert.deepEqual([row.machineMin, row.awayMin], [1, 20])
 })
 
+test('#380 AC2: a wait runs past a notification after an error, an interrupt or a named next command', () => {
+  const failed = record('assistant', 1, { isApiErrorMessage: true, message: { content: [{ type: 'text', text: 'API Error' }] } })
+  const interrupt = record('user', 1, { message: { content: [{ type: 'text', text: '[Request interrupted by user]' }] } })
+  for (const ending of [failed, interrupt, say(1, 'Done. Next: /macro-loop:implement')]) {
+    const row = run([[command(0, 'verify'), ending, notice(11), command(21, 'verify')]]).stages.verify
+    assert.deepEqual([row.machineMin, row.awayMin], [1, 20])
+  }
+})
+
 test('#380 AC3: stops are split into the six causes', () => {
   const out = run([
     [
@@ -157,7 +166,7 @@ test('#380 AC6: a value whose field is missing is cannot tell', () => {
   const noOrigin = run([[command(0, 'spec'), say(1, 'Ok?'), record('user', 3, { message: { content: 'yes' } })]]).stages.spec
   assert.equal(noOrigin.waitMin, 'cannot tell')
   assert.equal(noOrigin.stops, 'cannot tell')
-  assert.equal(noOrigin.machineMin, 1)
+  assert.equal(noOrigin.machineMin, 'cannot tell')
   const noDecision = run([[command(0, 'spec'), use(1, 'a', 'Bash'), result(9, 'a', null), say(9, 'Ok?'), typed(10, 'yes')]]).stages.spec
   const { machineMin, waitMin, awayMin, waitMinAt, stops } = noDecision
   assert.deepEqual([machineMin, waitMin, awayMin, waitMinAt[5]], Array(4).fill('cannot tell'))
@@ -174,6 +183,21 @@ test('#380 AC6: a compaction summary is no input, and a typed command needs no o
 test('#380 AC6: a transcript line that cannot be read leaves its session uncounted', () => {
   const row = run([[command(0, 'spec'), say(1, 'ok'), '{"type":"user","mess']]).stages.spec
   assert.deepEqual([row.invocations, row.machineMin, row.waitMin, row.stops], [1, 'cannot tell', 'cannot tell', 'cannot tell'])
+})
+
+test('#380 AC6: an input with no timestamp makes the times cannot tell', () => {
+  for (const extra of [{}, { promptSource: 'queued' }]) {
+    const { timestamp, ...answer } = typed(5, 'yes', extra)
+    const row = run([[command(0, 'spec'), say(1, 'Go on?'), notice(3), answer]]).stages.spec
+    assert.deepEqual([row.machineMin, row.waitMin, row.awayMin], Array(3).fill('cannot tell'))
+  }
+})
+
+test('#380 AC6: a subagent decision with no timestamp is cannot tell, not left out', () => {
+  const [call, answer] = [use(2, 'sub', 'Bash'), result(5, 'sub', 'user_temporary')]
+  delete call.timestamp
+  const row = run([[command(0, 'verify'), { ...call, isSidechain: true }, { ...answer, isSidechain: true }, say(10, 'ok')]]).stages.verify
+  assert.deepEqual([row.stops.permission, row.stops.total, row.waitMin], Array(3).fill('cannot tell'))
 })
 
 test('#380 AC6: a session with no date is counted as cannot tell', () => {

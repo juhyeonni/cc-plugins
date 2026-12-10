@@ -116,7 +116,7 @@ function walk(records, side) {
   let previous = null
   let lastText = ''
   let broken = false
-  // The question a turn ended on, kept while notifications wake the run up before the answer.
+  // Where the run handed over to the person, kept while notifications wake it up before the answer.
   let open = null
   let worked = 0
 
@@ -184,16 +184,18 @@ function walk(records, side) {
     }
 
     const command = /<command-name>\/?macro-loop:([a-z-]+)<\/command-name>/.exec(text)?.[1]
-    const kind = inputKind(e, text, command, minutesBetween(open?.record ?? last, e) > MID_RUN)
+    const idle = minutesBetween(open?.record ?? last, e)
+    const kind = inputKind(e, text, command, idle)
     if (kind === 'ignored') previous = last
     if (kind === 'machine') {
-      if (!open && e.origin?.kind !== 'human' && last?.type === 'assistant' && asks(textOf(last))) open = { record: last, text: textOf(last), worked }
+      if (!open && e.origin?.kind !== 'human' && last && handsOver(last, broken)) open = { record: last, text: textOf(last), worked }
       if (!open) work(gap)
     }
     if (stage && kind === 'unknown') stage.unknown.input = true
     if (stage && kind === 'person') {
       const cause = causeOf({ broken, lastText: open?.text ?? lastText, text })
-      const waited = open ? Math.max(0, minutesBetween(open.record, e) - (worked - open.worked)) : gap
+      const since = open ? minutesBetween(open.record, e) : gap
+      const waited = open && since !== null ? Math.max(0, since - (worked - open.worked)) : since
       open = null
       // A request the stage did not ask for ends it. A macro-loop command starts the next one
       // below, so the wait for it stays with the stage that finished.
@@ -206,7 +208,12 @@ function walk(records, side) {
     if (command && STAGES.includes(command)) enter(command, e.timestamp)
   }
   // The run waited for the subagent meanwhile, so the wait comes out of its machine time.
-  for (const { at, waited } of side.flatMap(decisions)) {
+  const inSubagents = side.flatMap(decisions)
+  // Without a time, a decision or a stage's start cannot be matched to each other.
+  if (inSubagents.length && [...inSubagents, ...entered].some(({ at }) => Number.isNaN(at))) {
+    for (const s of Object.values(stages)) Object.assign(s.unknown, { time: true, permission: true })
+  }
+  for (const { at, waited } of inSubagents) {
     stage = entered.findLast((entry) => entry.at <= at)?.stage
     if (!stage) continue
     stop('permission', waited)
@@ -219,7 +226,11 @@ function walk(records, side) {
 // A queued input is delivered as soon as the run can take it, so one that arrives well after
 // the record before it was waited for like any other.
 function inputKind(e, text, command, idle) {
-  if (e.origin?.kind === 'human') return e.promptSource === 'queued' && !idle ? 'machine' : 'person'
+  if (e.origin?.kind === 'human') {
+    if (e.promptSource !== 'queued') return 'person'
+    if (idle === null) return 'unknown'
+    return idle > MID_RUN ? 'person' : 'machine'
+  }
   if (e.origin?.kind || ['system', 'sdk'].includes(e.promptSource)) return 'machine'
   if (/^\s*<command-message>/.test(text)) return 'person'
   if (!command && /^\s*<(command-name|local-command|system-reminder)/.test(text)) return 'ignored'
@@ -229,6 +240,12 @@ function inputKind(e, text, command, idle) {
 const byPerson = (e) => Boolean(e.permissionDecision?.source?.startsWith('user_'))
 const tailOf = (text) => text.slice(-600)
 const asks = (text) => /[?？](\s|\*|\)|$)|❓|➡️/.test(tailOf(text))
+// A turn that ended any other way may be waiting for a subagent, which is machine time (D10).
+function handsOver(last, broken) {
+  const text = textOf(last)
+  if (broken && (last.isApiErrorMessage || text.startsWith('[Request interrupted by user'))) return true
+  return last.type === 'assistant' && (asks(text) || /\/macro-loop:[a-z-]+/.test(tailOf(text)))
+}
 const partsOf = (e) => (Array.isArray(e.message?.content) ? e.message.content : [])
 const textOf = (e) => (typeof e.message?.content === 'string' ? e.message.content : partsOf(e).map((p) => p.text ?? '').join('\n'))
 
@@ -273,12 +290,12 @@ const round = (n) => Math.round(n * 10) / 10
 
 // A session that cannot tell a value is left out of it and counted in `cannotTell`.
 function total(parts) {
-  const timed = parts.filter((p) => !p.unknown.time && !p.unknown.permission)
-  const known = timed.filter((p) => !p.unknown.input)
+  // Which side a gap counts for depends on knowing who sent each input.
+  const timed = parts.filter((p) => !p.unknown.time && !p.unknown.permission && !p.unknown.input)
   const counted = parts.filter((p) => !p.unknown.input)
   const prompted = counted.filter((p) => !p.unknown.permission)
   const value = (from, of) => (from.length ? of(from) : 'cannot tell')
-  const waits = (keep) => value(known, (list) => round(sum(list, (p) => sum(p.waits.filter(keep), (w) => w))))
+  const waits = (keep) => value(timed, (list) => round(sum(list, (p) => sum(p.waits.filter(keep), (w) => w))))
   const stops = (list) => {
     // The causes count the same sessions as the total, so that they add up to it.
     const same = prompted.length ? prompted : list
@@ -295,7 +312,7 @@ function total(parts) {
     waitMinAt: Object.fromEntries(OTHER_AWAY.map((limit) => [limit, waits((w) => w <= limit)])),
     awayMin: waits((w) => w > AWAY),
     stops: value(counted, stops),
-    cannotTell: { time: parts.length - timed.length, waits: parts.length - known.length, stops: parts.length - counted.length, permission: counted.length - prompted.length },
+    cannotTell: { time: parts.length - timed.length, waits: parts.length - timed.length, stops: parts.length - counted.length, permission: counted.length - prompted.length },
   }
 }
 
