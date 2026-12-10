@@ -126,6 +126,8 @@ test("#197: the security reviewer's SubagentHandback saves its message, and its 
 test('#197: the security reviewer waits for a background sub-task in its own turn and never ends without a block', () => {
   const text = readFileSync(join(ROOT, 'plugins/macro-loop/agents/security-reviewer.md'), 'utf8')
   assert.match(text, /Never end your turn to wait for it: nothing wakes you\. Wait in this turn with a Bash call/)
-  assert.match(text, /until grep -q SubagentHandback <output_file>; do sleep 5; done; tail -c 8000 <output_file>/)
-  assert.match(text, /a result never comes, write the block with `couldNotRun` naming the reason/)
+  assert.match(text, /for i in \$\(seq 100\); do grep -q SubagentHandback <output_file> && break; sleep 5; done; tail -c 8000 <output_file>/)
+  assert.doesNotMatch(text, /until grep -q SubagentHandback/)
+  assert.match(text, /\(timeout 600000\), at most twice:/)
+  assert.match(text, /the second call shows no SubagentHandback, write the block with `couldNotRun` naming the reason/)
 })
