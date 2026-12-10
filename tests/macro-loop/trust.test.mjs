@@ -292,6 +292,21 @@ test('#220 AC4: each queue item carries its question', () => {
   assert.equal(r.out.issue.queue[0].question, 'Keep the old format?')
 })
 
+// Each session's counts of a goal run (#231).
+const countsBody = (session) => `<!-- macro-loop:counts session=${session} -->\nHuman messages: 1`
+
+test('#231 AC4: --issue lists the newest trusted counts comment of each session; a bad marker is named in a warning', () => {
+  const r = trackingIssue([
+    comment(1, 'juhyeonni', countsBody('0123456789ab')),
+    comment(2, 'mallory', countsBody('ba9876543210')),
+    comment(3, 'carol', countsBody('0123456789ab')),
+    comment(4, 'juhyeonni', countsBody('not a key')),
+  ])
+  assert.equal(r.status, 0, r.stderr)
+  assert.deepEqual(r.out.issue.counts, [{ session: '0123456789ab', comment: 3 }])
+  assert.deepEqual(r.out.issue.countsWarnings, ['comment 4: the marker is not `<!-- macro-loop:counts session=<key> -->`'])
+})
+
 test('--pr: author, trust, head, base, last trusted verdict and round', () => {
   const pr = { user: { login: 'AnpanManni' }, head: { sha: 'abc123' }, base: { ref: 'main' } }
   const pages = [[

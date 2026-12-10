@@ -12,6 +12,8 @@ Before the first GitHub call, read `${CLAUDE_PLUGIN_ROOT}/reference/core.md` wit
 
 Write every comment a person reads by `${CLAUDE_PLUGIN_ROOT}/reference/writing.md`.
 
+The counts script, `node ${CLAUDE_PLUGIN_ROOT}/scripts/counts.mjs --issue <t> --out <file>` (**Autonomy counts** in `github.md`), counts how autonomous the run was from the lines you mark. End each message that waits for the person in a round with its line, `Macro-loop round: interview`, `child list`, `questions` or `merge`, and a stop at a limit or at `stage.mjs`'s round limit with `Macro-loop round: stop`; no other message. Before work, write `Macro-loop work: #<n>`, with every child that shares it, or `shared`.
+
 ## 1. Grill the goal
 
 Use the goal the user gave; without one, ask for it. Interview the person on the goal only: what it is for, what done looks like, what is out of scope, constraints. Ask one question at a time. Never ask about implementation: files, libraries, structure, naming.
@@ -28,7 +30,7 @@ For each child, in order, follow `macro-loop:next` for its early stages (grillin
 
 Inside a child, settle technical decisions yourself, from the code, research and best practice, and write each into the spec's Decisions with its reason. A domain or business-logic decision, or a one-way door (a public interface, a data format, an irreversible deletion), goes on the question queue (see `github.md`) and holds that child.
 
-Keep each child's record on the tracking Issue (**Record and summary** in `github.md`): write it when the child is held, specced and ended. Look up before you post a record, a queue item, an answer or the summary: a resume posts nothing twice.
+Keep each child's record on the tracking Issue (**Record and summary** in `github.md`): write it when the child is held, specced and ended, each time after running the counts script and posting its comment. Look up before you post a record, a queue item, an answer or the summary: a resume posts nothing twice.
 
 **Limits.** `config.goal` (`maxHeld`, `maxMinutes`, `maxChildren`) is in the output of `trust.mjs`; see **Configuration** in `workflow.md`. Note the time the run starts. After each child, check `maxHeld`; before each child and each workflow start, check `maxMinutes`. At a limit, finish what is under way, write the records and go to step 7: the summary names the limit, what is done, held and left, and that `/macro-loop:goal <t>` resumes.
 
@@ -48,11 +50,11 @@ After it, find each child's stage with `stage.mjs`: while it says `implement`, r
 
 ## 6. Stop
 
-Stop for a person at: a domain decision, the merge, a `stop` from `stage.mjs`, and a declined push. Never merge. Say what the person does next.
+Stop for a person at: a domain decision, the merge, a `stop` from `stage.mjs`, and a declined push. Never merge. Say what the person does next; for the merge, end with `Macro-loop round: merge`.
 
 ## 7. Summarize
 
-Post one comment on the tracking Issue under its marker, or edit it in place when one exists (see `github.md`), written for a person who was not watching: per child, its PR and verdict, or `Waits for: #<n>`; the decisions you settled without the person, each with its reason; what the person must still do, with the open `## After the children` items; the merge order for the children with a PASS, one at a time: blocked children after their blocker, the rest by Issue number. Tick the children whose PR passed.
+Run the counts script once the records are written: put each child's `Intervened` into its record, and its `line` into the summary. Post one comment on the tracking Issue under its marker, or edit it in place when one exists (see `github.md`), written for a person who was not watching: per child, its PR and verdict, or `Waits for: #<n>`; the decisions you settled without the person, each with its reason; what the person must still do, with the open `## After the children` items; the merge order for the children with a PASS, one at a time: blocked children after their blocker, the rest by Issue number. Tick the children whose PR passed.
 
 ## Resume
 

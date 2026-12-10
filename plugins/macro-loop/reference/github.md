@@ -70,6 +70,7 @@ Skills find their own comments by a hidden HTML marker on the comment's first li
 | `<!-- macro-loop:queue-answer id=<child>.<n> -->` | Comment on a `goal`'s tracking Issue | `goal`, from the person's reply |
 | `<!-- macro-loop:record child=<n> -->` | Comment on a `goal`'s tracking Issue (see **Record and summary**) | `goal` |
 | `<!-- macro-loop:summary -->` | Comment on a `goal`'s tracking Issue | `goal` |
+| `<!-- macro-loop:counts session=<key> -->` | Comment on a `goal`'s tracking Issue (see **Autonomy counts**) | `goal`, from `counts.mjs` |
 
 An answer records how a finding of round N's verdict was answered. Under the marker, each line is `- <ID> <wrong|intended|minor>: <reason>`, with the finding's ID from the verdict (`AC2`, `F1`, `S1`) and a reason that is never empty:
 
@@ -132,6 +133,7 @@ PR: <number, or none>
 Verdict: <PASS | NEEDS-FIX round N, or none>
 Held: <queue ids that hold it, spec not approved, or none>
 Waits for: <#m, the open Issues it is blocked by, or none>
+Intervened: <yes | no | cannot tell, from counts.mjs>
 Warning: <k> of <n> criteria have a runnable check; No Accepted ADR read in <path>; found: <paths>   (each part only when spec showed it)
 Decisions settled without the person:
 - <decision> · <reason> · <source>
@@ -140,6 +142,17 @@ Decisions settled without the person:
 Write it when the child is held, when its spec is written, and when it ends (the PR opened, the verdict), and edit it in place after the first post (see **Comments**). The final summary starts with `<!-- macro-loop:summary -->`; edit it in place on a resume.
 
 `scripts/trust.mjs --issue <t>` lists each child's newest trusted record as `issue.records` (`child`, `comment`), the newest trusted summary as `issue.summary`, and names a record with another marker shape in `issue.recordWarnings`; the keys appear only when such comments exist. Look up before you post a record (by child), the summary, a queue item (by child and the same `Question:` line, `issue.queue[].question`) or an answer (by id): edit or reuse what is there, and post a second one never. A POST counts as posted only when it printed the comment's id, so after a POST that printed none, look up again before repeating it.
+
+## Autonomy counts
+
+`scripts/counts.mjs` counts a `goal` run from its session's transcript; the model counts nothing. Each session keeps one comment on the tracking Issue, holding its human messages, the questions the agent asked outside a round, its minutes and each child's `Intervened`. `<key>` is a short hash of the session id.
+
+Run the script with the command `goal` gives, `<file>` being in a directory made with `mktemp -d`. It writes this session's comment to `<file>`: post it unchanged, or edit the comment whose id it prints as `comment`. It also prints `children`, each child's `Intervened` over all sessions, and `line`, the summary's `Autonomy:` line: the children that got a PASS with `Intervened: no`, out of every child. `trust.mjs --issue <t>` lists the trusted counts comments in `issue.counts`.
+
+The script knows only what `goal` marks, each on a line of its own:
+
+- `Macro-loop round: <interview | child list | questions | merge | stop>` in every message that waits for the person in the interview, the child list approval, the one question round or the merge, and in a stop at a limit or a third NEEDS-FIX. Mark nothing else: anything unmarked counts as an intervention.
+- `Macro-loop work: #<n>` before the work for one child, `Macro-loop work: #<n> #<m>` before work several share, such as `execute`'s run, and `Macro-loop work: shared` before work for all of them.
 
 ## Pull requests
 

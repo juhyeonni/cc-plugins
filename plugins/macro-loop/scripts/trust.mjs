@@ -7,7 +7,8 @@
 // and its newest trusted security comment with the head it judged (#343).
 // On a tracking Issue it also lists the trusted queue items with the id of their answer
 // (`issue.queue`) and names the ones it left out (`issue.queueWarnings`), each child's record
-// (`issue.records`, `issue.recordWarnings`) and the summary comment's id (`issue.summary`).
+// (`issue.records`, `issue.recordWarnings`), the summary comment's id (`issue.summary`) and each
+// session's counts comment (`issue.counts`, `issue.countsWarnings`).
 //
 //   node trust.mjs [--issue <n>] [--pr <n>]
 //
@@ -238,6 +239,22 @@ export function recordsOf(comments, trusted) {
   return { records: [...records].map(([child, comment]) => ({ child, comment })), recordWarnings: warnings }
 }
 
+const COUNTS_MARKER = /^<!-- macro-loop:counts session=([0-9a-f]{12}|unknown) -->$/
+
+// A goal run's counts of each session on its tracking Issue (#231): one comment per session,
+// `<!-- macro-loop:counts session=<key> -->` first. The newest trusted one of a key counts;
+// a comment with another marker shape is named in a warning.
+export function countsOf(comments, trusted) {
+  const counts = new Map()
+  const warnings = []
+  for (const c of trustedMarked(comments, trusted, '<!-- macro-loop:counts ')) {
+    const session = COUNTS_MARKER.exec(String(c.body).split(/\r?\n/)[0].trim())?.[1]
+    if (session) counts.set(session, c.id)
+    else warnings.push(`comment ${c.id}: the marker is not \`<!-- macro-loop:counts session=<key> -->\``)
+  }
+  return { counts: [...counts].map(([session, comment]) => ({ session, comment })), countsWarnings: warnings }
+}
+
 // The goal run's summary comment: the newest trusted one, so a resume edits it and posts no second.
 export const summaryOf = (comments, trusted) => trustedMarked(comments, trusted, '<!-- macro-loop:summary -->').at(-1)?.id ?? null
 
@@ -262,13 +279,15 @@ function decide(argv) {
     const queue = queueOf(issueComments, trusted)
     const records = recordsOf(issueComments, trusted)
     const summary = summaryOf(issueComments, trusted)
-    // The queue, record and summary keys appear only on an Issue that has such comments: a tracking Issue.
+    const counts = countsOf(issueComments, trusted)
+    // The queue, record, summary and counts keys appear only on an Issue that has such comments: a tracking Issue.
     out.issue = {
       number: Number(issueNumber),
       spec: specOf(issueComments, trusted),
       ...(queue.queue.length || queue.queueWarnings.length ? queue : {}),
       ...(records.records.length || records.recordWarnings.length ? records : {}),
       ...(summary ? { summary } : {}),
+      ...(counts.counts.length || counts.countsWarnings.length ? counts : {}),
     }
   }
   return out
