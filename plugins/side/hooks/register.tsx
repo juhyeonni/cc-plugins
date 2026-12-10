@@ -29,6 +29,8 @@ const removeThread = (side: Side, id: number): Side => {
   return { ...side, threads, active }
 }
 
+const clearThreads = (side: Side): Side => addThread({ ...side, threads: [] })
+
 const editThread = (side: Side, id: number, edit: (t: Thread) => Thread): Side => ({
   ...side,
   threads: side.threads.map(t => (t.id === id ? edit(t) : t)),
@@ -92,7 +94,7 @@ const ask = async ($: EngineInterface, threadId: number, text: string) => {
 }
 
 const title = (thread: Thread) => {
-  const first = thread.exchanges[0]?.question ?? 'new'
+  const first = thread.exchanges[0]?.question ?? 'empty'
 
   return first.length > 14 ? `${first.slice(0, 13)}…` : first
 }
@@ -129,22 +131,39 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column">
-        <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
-          {side.threads.map((t, i) => (
-            <Button
-              key={`tab-${t.id}`}
-              hotkey={i < 9 ? String(i + 1) : undefined}
-              variant={t.id === thread.id ? 'primary' : 'secondary'}
-              onPress={() => void update($, box, s => ({ ...s, active: t.id }))}
-            >
-              {title(t)}
+        <Box flexDirection="row" columnGap={3}>
+          <Box flexDirection="row" flexWrap="wrap" columnGap={3} flexGrow={1} flexShrink={1}>
+            {side.threads.map((t, i) =>
+              t.id === thread.id ? (
+                <Box key={`active-${t.id}`} flexDirection="row" columnGap={1}>
+                  <Text color="claude">[</Text>
+                  <Button key={`tab-${t.id}`} plain onPress={() => {}}>
+                    <Text color="claude" bold>
+                      {title(t)}
+                    </Text>
+                  </Button>
+                  <Button key="delete" plain onPress={() => void update($, box, s => removeThread(s, t.id))}>
+                    {' × '}
+                  </Button>
+                  <Text color="claude">]</Text>
+                </Box>
+              ) : (
+                <Button
+                  key={`tab-${t.id}`}
+                  plain
+                  hotkey={i < 9 ? String(i + 1) : undefined}
+                  onPress={() => void update($, box, s => ({ ...s, active: t.id }))}
+                >
+                  {title(t)}
+                </Button>
+              ),
+            )}
+            <Button key="new" plain onPress={() => void update($, box, addThread)}>
+              {'  +  '}
             </Button>
-          ))}
-          <Button key="new" hotkey="n" onPress={() => void update($, box, addThread)}>
-            +
-          </Button>
-          <Button key="delete" hotkey="d" onPress={() => void update($, box, s => removeThread(s, thread.id))}>
-            delete
+          </Box>
+          <Button key="clear" plain onPress={() => void update($, box, clearThreads)}>
+            clear
           </Button>
         </Box>
         <Box flexDirection="column" overflowY="scroll">

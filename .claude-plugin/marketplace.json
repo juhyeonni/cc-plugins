@@ -42,7 +42,7 @@
     {
       "name": "side",
       "source": "./plugins/side",
-      "description": "Several multi-turn side conversations in a pane beside the chat. Each question forks the main session's context, so you can ask about the work without adding anything to the main conversation. Like /btw, but with follow-ups, tabs and a pane that stays open."
+      "description": "Side questions about the session, in separate threads in a pane that stays open. Each question forks the main session's context, so you can ask about the work without adding anything to the main conversation. Like /btw, with separate threads and a pane that stays open."
     }
   ]
 }
