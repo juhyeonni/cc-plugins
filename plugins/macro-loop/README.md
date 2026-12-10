@@ -31,11 +31,27 @@ Any stage can be the entry point. When a stage's input is missing, the skill war
 | `/macro-loop:execute` | Takes one or more Issues that are ready for implement, open-pr or verify, asks every question first, then implements, opens draft PRs and verifies them in parallel, and reports one row per Issue | Commits, draft PRs and PR comments |
 | `/macro-loop:goal` | Interviews you about a goal only, then carries the resulting Issues through every stage without asking for implementation details, and stops at the merge | A tracking Issue, child Issues, draft PRs and a summary comment |
 
-A typical run: `/macro-loop:triage What needs attention?`, then `/macro-loop:grilling #12`, then `/macro-loop:spec #12`, then `/macro-loop:implement #12`, which ends with a draft PR opened and verified. `open-pr` asks before it pushes, unless you asked for the push yourself. A draft cannot be merged until you mark it "Ready for review", after reading the verdict.
-
 `/macro-loop:next #12` runs those stages for you in order, and `/macro-loop:execute 12 15 18` runs the machine stages for several Issues at once. A NEEDS-FIX goes back to `implement`, or straight to `verify` when the spec was edited after that verdict, until `stage.mjs` says `stop` (three verdicts, the newest NEEDS-FIX); then a person decides. An open PR that conflicts with its base, or whose files the base changed since it branched off, also goes back to `implement`, which merges the base in and sends it to `verify` again.
 
 `init`, `quick`, `next`, `goal` and `execute` start only from their slash command. The other skills also start from plain words, or when another skill hands over to them.
+
+## Walkthrough
+
+One Issue, from request to merge. Install the plugin first (see [Install](#install)) and check the [Requirements](#requirements), such as a logged-in `gh`. Then start Claude Code in your repo's checkout and type the commands there. The example Issue is `#12`.
+
+1. **Triage.** Type `/macro-loop:triage #12`, or describe a new request in plain words after `/macro-loop:triage`. Claude proposes a priority, a state and a source (who the request came from). You approve or change them. On GitHub: three labels, and a new Issue if you described one.
+2. **Grilling.** Type `/macro-loop:grilling #12`. Claude asks rounds of numbered questions, each with a recommended answer. You answer until nothing is open. The decisions are in the conversation only, so go on to the next step in the same session.
+3. **Spec.** Type `/macro-loop:spec #12`. Claude drafts the goal, the decisions, the acceptance criteria and what is out of scope. You read the draft and approve it. On GitHub: a pinned comment on the Issue. Everything later is judged against it.
+4. **Implement.** Type `/macro-loop:implement #12`. Claude builds on a branch and commits. From this step on a new session works too, since the spec is on the Issue. Some acceptance criteria are checked by a shell command written in the spec: it lists those and asks before it runs them.
+5. **Open the PR.** `implement` goes on to this by itself. Claude asks before it pushes. On GitHub: a draft PR that says `Closes #12`.
+6. **Verify.** This follows by itself too. Claude judges the PR against the spec in a fresh context. On GitHub: a comment on the PR that says PASS or NEEDS-FIX.
+   - NEEDS-FIX: read the findings, then type `/macro-loop:implement <branch>` with the PR's branch, shown on the PR page. It fixes them, updates the PR (asking before the push) and verifies again. If the third verdict is still NEEDS-FIX, it stops: fix the PR yourself, change the spec and ask for another round, or close the PR.
+   - PASS: a security review follows and posts its own comment. It never changes the verdict. To fix a finding before you merge, ask Claude in plain words to fix it on the PR's branch and push, then type `/macro-loop:verify #<PR number>` for the new commit. The security review does not run again by itself: to have the new commit reviewed, type `/macro-loop:verify security` on the PR's branch.
+7. **Merge.** Read the verdict, do the checks it marks as manual, mark the draft "Ready for review", and merge. Claude does not merge. If a manual check fails, do not merge: tell Claude what failed, ask it to fix it on the PR's branch and push, and verify again.
+
+Not sure what to type next? `/macro-loop:status` shows every open Issue and PR, what is waiting on you, and one recommended step. Instead of typing each command, `/macro-loop:next #12` takes the Issue from the stage it is at now, skipping the finished ones, and stops where you have to act.
+
+If an Issue is labelled `needs-info`, a triage comment on the Issue asks you questions. Answer in a comment on that Issue. Nothing starts by itself: the maintainer runs `/macro-loop:next #12` or `/macro-loop:triage #12` to pick the answer up.
 
 ## Quick
 

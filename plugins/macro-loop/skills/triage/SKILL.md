@@ -51,8 +51,7 @@ A request described in the conversation becomes an Issue in one step, already tr
 
 When `goal` hands over children the person approved in its step 2, that approval is the approval: run steps 1 and 2, choose the labels as in step 4, and create and apply without showing a proposal or asking again.
 
-1. **Check the account.** Show the active login with `gh api user --jq .login`, and read its access with `gh api repos/{owner}/{repo} --jq .permissions`. Without at least `triage` access, labels cannot be added: say so, and create nothing. An Issue created without its labels is left half-done.
-2. **Search for duplicates** in open and closed Issues, as in **Propose** step 1, before anything is created. If another Issue holds the same request, create nothing: name the original, its state and why it matches, and say when it was closed as not planned, so the maintainer can reopen it. If the conversation holds evidence the original lacks, offer to post it there as a comment, after approval.
+1. **Check the account.** Show the active login with `gh api user --jq .login`, and read its access with `gh api repos/{owner}/{repo} --jq .permissions`. Without at least `triage` access, labels cannot be added: say so, and create nothing.2. **Search for duplicates** in open and closed Issues, as in **Propose** step 1, before anything is created. If another Issue holds the same request, create nothing: name the original, its state and why it matches, and say when it was closed as not planned, so the maintainer can reopen it. If the conversation holds evidence the original lacks, offer to post it there as a comment, after approval.
 3. **Fill the gaps in the conversation.** The requester is here, so ask what the Issue would otherwise need from them now. A new request is never proposed as `needs-info`.
 4. **Propose** in one message: a title; a body following the matching Issue template's sections (bug: what happened, steps to reproduce; feature: the problem, what should happen), starting with the AI line above and ending with the "How was this opened?" answer; and a priority, a state and a source, each with a one-line reason; for a bug, the missed label as in **Propose** step 3. Infer the source from the conversation: `source:developer` by default, `source:proxy` when the request is on someone else's behalf, `source:requester` when it is the user's own need. Say that it is inferred. Several requests go in one table, one row each, as in **Propose**.
 5. **On approval,** create each Issue (see **Issues** in `github.md`) and continue with **Apply** for it: labels, the comment its state needs, the decisions settled in the conversation, and reading the labels back.
@@ -94,8 +93,7 @@ Add the approved labels, and remove any other label of the same kind, so a re-tr
 
 An approved duplicate gets no labels. Post a comment on the original carrying any new evidence from the new Issue, then a short comment on the new Issue naming the original, then close the new Issue as a duplicate (see `github.md`).
 
-When the maintainer decides something while triaging, such as which fix to take or what is out of scope, write the decision and its reason into the triage comment, whatever the state. A decision left only in the conversation is lost to the next session.
-
+When the maintainer decides something while triaging, such as which fix to take or what is out of scope, write the decision and its reason into the triage comment, whatever the state.
 An approved missed bug also gets the missed label and a comment whose first line is `<!-- macro-loop:missed pr=<N> -->`, above the AI line.
 
 Then read each Issue's own labels back, since a label-filtered list lags a few seconds, and report what changed.
@@ -118,6 +116,8 @@ If the maintainer says "move #42 to needs-decision", trust them: confirm what yo
 **What we still need from you (@reporter):**
 
 - question 1
+
+Answer in a comment on this Issue. The maintainer picks it up from there.
 ```
 
 For `needs-decision`, replace the second heading with **Decision needed:** and list the options. Questions are specific and answerable; never "please provide more info".
