@@ -64,7 +64,7 @@ function readSession(file, seen) {
     seen.add(e.uuid)
     records.push(e)
   }
-  if (/^(\/private)?(\/var\/folders|\/tmp)\//.test(records.find((e) => e.cwd)?.cwd ?? '')) return null
+  if (/^(\/private)?(\/var\/folders|\/tmp)(\/|$)/.test(records.find((e) => e.cwd)?.cwd ?? '')) return null
   if (records.find((e) => e.type === 'user')?.promptSource === 'sdk') return null
   const stages = walk(records)
   const first = records.find((e) => e.timestamp)
@@ -74,16 +74,21 @@ function readSession(file, seen) {
 function walk(records) {
   const stages = {}
   const uses = new Map()
-  const decided = records.some((e) => e.permissionDecision)
+  const answersNothing = (e) => !partsOf(e).some((p) => p.type === 'tool_result')
+  const decided = records.every(answersNothing) || records.some((e) => e.permissionDecision)
   let stage = null
   let previous = null
   let lastText = ''
   let broken = false
+  // The question a turn ended on, kept while notifications wake the run up before the answer.
+  let open = null
+  let worked = 0
 
   const enter = (name) => {
     stage = stages[name] ??= blank()
     stage.name = name
     stage.invocations++
+    open = null
     if (!decided) stage.unknown.permission = true
   }
   const stop = (cause, minutes) => {
@@ -92,15 +97,21 @@ function walk(records) {
     else stage.waits.push(minutes)
   }
 
+  const work = (gap) => {
+    addMachine(stage, gap)
+    worked += gap ?? 0
+  }
+
   for (const e of records) {
     if (e.isMeta || e.isCompactSummary) continue
-    const gap = minutesBetween(previous, e)
+    const last = previous
+    const gap = minutesBetween(last, e)
     previous = e
-    const parts = Array.isArray(e.message?.content) ? e.message.content : []
-    const text = typeof e.message?.content === 'string' ? e.message.content : parts.map((p) => p.text ?? '').join('\n')
+    const parts = partsOf(e)
+    const text = textOf(e)
 
     if (e.type === 'assistant') {
-      addMachine(stage, gap)
+      work(gap)
       if (e.isApiErrorMessage) broken = true
       else if (text.trim()) lastText = text
       for (const part of parts.filter((p) => p.type === 'tool_use')) {
@@ -115,7 +126,7 @@ function walk(records) {
 
     const results = parts.filter((p) => p.type === 'tool_result')
     if (results.length) {
-      addMachine(stage, gap)
+      work(gap)
       for (const { tool_use_id: id } of results) {
         const call = uses.get(id)
         if (!stage || !call) continue
@@ -129,22 +140,29 @@ function walk(records) {
     }
 
     if (text.startsWith('[Request interrupted by user')) {
-      addMachine(stage, gap)
+      work(gap)
       broken = true
+      open = null
       continue
     }
 
     const command = /<command-name>\/?macro-loop:([a-z-]+)<\/command-name>/.exec(text)?.[1]
-    const kind = inputKind(e, text, command, gap > MID_RUN)
-    if (kind === 'machine') addMachine(stage, gap)
+    const kind = inputKind(e, text, command, minutesBetween(open?.record ?? last, e) > MID_RUN)
+    if (kind === 'ignored') previous = last
+    if (kind === 'machine') {
+      if (!open && e.origin?.kind !== 'human' && last?.type === 'assistant' && asks(textOf(last))) open = { record: last, text: textOf(last), worked }
+      if (!open) work(gap)
+    }
     if (stage && kind === 'unknown') stage.unknown.input = true
     if (stage && kind === 'person') {
-      const cause = causeOf({ broken, lastText, text })
+      const cause = causeOf({ broken, lastText: open?.text ?? lastText, text })
+      const waited = open ? Math.max(0, minutesBetween(open.record, e) - (worked - open.worked)) : gap
+      open = null
       // A request the stage did not ask for ends it. A macro-loop command starts the next one
       // below, so the wait for it stays with the stage that finished.
       const unasked = cause === 'other' || cause === 'nextCommand'
       if (unasked && !STAGES.includes(command) && stage.name !== OUTSIDE) enter(OUTSIDE)
-      stop(cause, gap)
+      stop(cause, waited)
       lastText = ''
       broken = false
     }
@@ -164,11 +182,14 @@ function inputKind(e, text, command, idle) {
   return 'unknown'
 }
 
+const tailOf = (text) => text.slice(-600)
+const asks = (text) => /[?？](\s|\*|\)|$)|❓|➡️/.test(tailOf(text))
+const partsOf = (e) => (Array.isArray(e.message?.content) ? e.message.content : [])
+const textOf = (e) => (typeof e.message?.content === 'string' ? e.message.content : partsOf(e).map((p) => p.text ?? '').join('\n'))
+
 function causeOf({ broken, lastText, text }) {
   if (broken) return 'error'
-  const tail = lastText.slice(-600)
-  const asked = /[?？](\s|\*|\)|$)|❓|➡️/.test(tail)
-  if (asked) return isCommitPush(tail) ? 'commitPush' : 'question'
+  if (asks(lastText)) return isCommitPush(tailOf(lastText)) ? 'commitPush' : 'question'
   return /<command-name>|^\s*\//.test(text) ? 'nextCommand' : 'other'
 }
 
@@ -207,7 +228,7 @@ const round = (n) => Math.round(n * 10) / 10
 
 // A session that cannot tell a value is left out of it and counted in `cannotTell`.
 function total(parts) {
-  const timed = parts.filter((p) => !p.unknown.time)
+  const timed = parts.filter((p) => !p.unknown.time && !p.unknown.permission)
   const known = timed.filter((p) => !p.unknown.input)
   const counted = parts.filter((p) => !p.unknown.input)
   const prompted = counted.filter((p) => !p.unknown.permission)
@@ -216,7 +237,8 @@ function total(parts) {
   const stops = (list) => {
     const by = Object.fromEntries(CAUSES.map((c) => [c, sum(list, (p) => p.stops[c])]))
     by.permission = value(prompted, (from) => sum(from, (p) => p.stops.permission))
-    return { total: sum(list, (p) => sum(CAUSES, (c) => p.stops[c])), ...by }
+    const all = value(prompted, (from) => sum(from, (p) => sum(CAUSES, (c) => p.stops[c])))
+    return { total: all, ...by }
   }
   return {
     sessions: parts.length,

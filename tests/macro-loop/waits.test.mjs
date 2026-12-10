@@ -63,6 +63,28 @@ test('#380 AC2: input queued long after the turn ended was waited for', () => {
   assert.deepEqual([row.stops.total, row.waitMin, row.machineMin], [1, 10, 2])
 })
 
+test('#380 AC2: a wait is timed from the question, past a notification', () => {
+  const row = run([[command(0, 'verify'), say(1, 'Go on?'), notice(11), typed(21, 'yes')]]).stages.verify
+  assert.deepEqual([row.machineMin, row.waitMin, row.awayMin, row.stops.question], [1, 0, 20, 1])
+})
+
+test('#380 AC2: work done on a notification is machine time, and the question stays open', () => {
+  const out = run([[command(0, 'verify'), say(1, 'Go on?'), notice(11), say(12, 'noted'), typed(21, 'yes')]])
+  const row = out.stages.verify
+  assert.deepEqual([row.machineMin, row.awayMin, row.stops.question, out.stages.outside], [2, 19, 1, undefined])
+})
+
+test('#380 AC2: input queued after an open question is a stop', () => {
+  const row = run([[command(0, 'verify'), say(1, 'Go on?'), notice(11), typed(11.5, 'yes', { promptSource: 'queued' })]]).stages.verify
+  assert.deepEqual([row.stops.question, row.waitMin], [1, 10.5])
+})
+
+test('#380 AC2: a local command record does not cut a wait short', () => {
+  const local = record('user', 11, { message: { content: '<local-command-stdout>ok</local-command-stdout>' } })
+  const row = run([[command(0, 'verify'), say(1, 'Go on?'), local, typed(21, 'yes')]]).stages.verify
+  assert.deepEqual([row.machineMin, row.awayMin], [1, 20])
+})
+
 test('#380 AC3: stops are split into the six causes', () => {
   const out = run([
     [
@@ -113,8 +135,10 @@ test('#380 AC6: a value whose field is missing is cannot tell', () => {
   assert.equal(noOrigin.waitMin, 'cannot tell')
   assert.equal(noOrigin.stops, 'cannot tell')
   assert.equal(noOrigin.machineMin, 1)
-  const noDecision = run([[command(0, 'spec'), use(1, 'a', 'Bash'), result(2, 'a', null)]]).stages.spec
-  assert.equal(noDecision.stops.permission, 'cannot tell')
+  const noDecision = run([[command(0, 'spec'), use(1, 'a', 'Bash'), result(9, 'a', null), say(9, 'Ok?'), typed(10, 'yes')]]).stages.spec
+  const { machineMin, waitMin, awayMin, waitMinAt, stops } = noDecision
+  assert.deepEqual([machineMin, waitMin, awayMin, waitMinAt[5]], Array(4).fill('cannot tell'))
+  assert.deepEqual([stops.total, stops.permission, stops.question], ['cannot tell', 'cannot tell', 1])
 })
 
 test('#380 AC6: a compaction summary is no input, and a typed command needs no origin', () => {
@@ -134,7 +158,7 @@ test('#380 AC7: only sessions from the date on, except for a stage under 10 invo
 
 test('#380 AC8: aggregates only, and temporary directory sessions are left out', () => {
   const inTmp = (cwd) => [command(0, 'quick'), say(1, 'ok')].map((l) => ({ ...l, cwd }))
-  const out = run([[command(0, 'spec'), say(1, 'secret words')], inTmp('/private/var/folders/x/T/repo'), inTmp('/tmp/repo')])
+  const out = run([[command(0, 'spec'), say(1, 'secret words')], inTmp('/private/var/folders/x/T/repo'), inTmp('/tmp/repo'), inTmp('/tmp'), inTmp('/private/tmp')])
   assert.deepEqual(Object.keys(out.stages), ['spec'])
   const moved = [command(0, 'spec'), { ...say(1, 'ok'), cwd: '/tmp/scratch' }]
   assert.equal(run([moved]).stages.spec.invocations, 1)
