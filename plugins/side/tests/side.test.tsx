@@ -56,3 +56,28 @@ test('threads keep their own history, and delete removes one', async ($, on) => 
   expect(prompts[3]).not.toContain('Q: first')
   await ui.unmount()
 })
+
+test('a table wider than the pane is drawn as a list', async ($, on) => {
+  const wide = `| 이름 | 긴 설명 |\n|---|---|\n| 항목 | ${'넓은 한글 설명 '.repeat(6)}\\| 끝 |`
+  const narrow = '| a | b |\n|---|---|\n| 1 | 2 |'
+  const fenced = '```\n' + wide + '\n```'
+  on('model.fork', () => ({
+    value: {
+      isAnswered: true,
+      text: [wide, narrow, fenced].join('\n\n'),
+      model: 'm',
+      usage: { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+    },
+  }))
+  on('ui.scroll', () => ({ value: {} }) as never)
+
+  const ui = await $.ui.mount(PANE)
+  await ui.input({ key: 'ask-1', text: 'table' })
+  for (let i = 0; i < 20; i++) await ui.find({ type: 'Text' })
+
+  const drawn = (text: string) => ui.find({ type: 'Markdown', text: new RegExp(text) })
+  expect(await drawn('- 항목\\n  - 긴 설명: 넓은')).toBeDefined()
+  expect(await drawn('\\| a \\| b \\|\\n\\|---\\|---\\|')).toBeDefined()
+  expect(await drawn('```\\n\\| 이름 \\|')).toBeDefined()
+  await ui.unmount()
+})
