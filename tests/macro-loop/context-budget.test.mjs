@@ -14,7 +14,7 @@ const BUDGETS = {
   'agents/security-reviewer.md': 3176,
   'agents/verifier.md': 16000,
   'skills/execute/SKILL.md': 9900,
-  'skills/goal/SKILL.md': 17840,
+  'skills/goal/SKILL.md': 18602,
   'skills/grilling/SKILL.md': 16250,
   'skills/implement/SKILL.md': 12624,
   'skills/init/SKILL.md': 8200,

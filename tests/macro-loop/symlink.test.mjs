@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const SCRIPTS = resolve(dirname(fileURLToPath(import.meta.url)), '../../plugins/macro-loop/scripts')
-const GUARDED = ['trust', 'execute', 'outcomes', 'stage', 'status', 'verdict', 'verifier-report']
+const GUARDED = ['counts', 'trust', 'execute', 'outcomes', 'stage', 'status', 'verdict', 'verifier-report']
 
 // A stand-in for `gh` that answers trust.mjs's three calls and fails every other one.
 const STUB = `#!/usr/bin/env node
