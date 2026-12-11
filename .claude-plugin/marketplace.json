@@ -10,11 +10,6 @@
   },
   "plugins": [
     {
-      "name": "annotated-ui-pdf",
-      "source": "./plugins/annotated-ui-pdf",
-      "description": "Screenshot a web app and produce a PDF that outlines chosen UI elements with numbered boxes and short captions. A general-purpose visual explainer for release notes, bug reports, design/QA review, how-to guides, and design specs. Needs a Playwright MCP and a headless Chrome/Chromium/Edge."
-    },
-    {
       "name": "baton",
       "source": "./plugins/baton",
       "description": "Pass the work on cleanly between Claude sessions. /baton:handoff writes a short, human-readable handoff document (state, decisions and why, failed attempts, next steps); /baton:pickup reads the latest one in a new session, checks it against the repo and continues (pickup pop also deletes it); /baton:clear deletes handoff files; a mod pins a status line suggesting a handoff once the context window is 70% full."
@@ -33,11 +28,6 @@
       "name": "macro-loop",
       "source": "./plugins/macro-loop",
       "description": "A regular routine for AI-assisted development on GitHub Issues: triage, grill, spec, implement, open a PR, and verify in a fresh context. Each stage can be the entry point; a missing input warns instead of blocking, and a skipped stage is recorded on the Issue as a skipped:* label so it can be counted later. Works in local and cloud Claude Code sessions through the GitHub REST API. Skills are forked from mattpocock/skills (MIT)."
-    },
-    {
-      "name": "red-team",
-      "source": "./plugins/red-team",
-      "description": "Adversarially review a document or code diff as a specific persona — a target reader or user with real knowledge gaps. The review runs in a fresh-eyes subagent with a separate context from the author, so it catches the blind spots the writer cannot see. Returns severity-ranked findings, each with its location, the persona’s reaction, and a concrete fix, plus an honest PASS / NEEDS-FIX verdict. Personas are reusable inline, per-project, or from memory. Supports a review → fix → re-review loop, and an integrated mode that checks whole-document consistency (contradictions, duplication, broken cross-references, terminology)."
     },
     {
       "name": "side",
