@@ -23,16 +23,24 @@ export const prompt = (n, authorTrusted) => [
   `Run tests and lint: ${runFlags(authorTrusted)}`,
 ].join('\n')
 
+// A PR merged before or during the run has nothing left to judge: marking it ready and merging
+// it at once starts this job as the merge lands, and the verify that follows posts no verdict.
+export const mergedSkip = (n) => `Skipped: PR #${n} is already merged, so there is nothing to verify.`
+
 // PASS passes the check; NEEDS-FIX fails it (#346 D9). Only a verdict this run posted counts:
 // `before` is the PR as it stood before the run, so an earlier verdict for the same head, such
-// as a session's PASS, cannot pass a run that posted nothing, which is INCONCLUSIVE.
-export function outcome(before, after) {
+// as a session's PASS, cannot pass a run that posted nothing, which is INCONCLUSIVE, unless the
+// PR was merged meanwhile (`merged`).
+export function outcome(before, after, merged = false) {
   const sha = after.lastVerdictSha
   const judged = after.round > before.round && sha && after.head && (after.head.startsWith(sha) || sha.startsWith(after.head))
+  if (!judged && merged) return { code: 0, message: `Skipped: the PR was merged during this run, which posted no verdict for ${after.head}.` }
   if (!judged) return { code: 1, message: `INCONCLUSIVE: this run posted no verdict for ${after.head}. See the log above.` }
   if (after.lastVerdictResult === 'PASS') return { code: 0, message: `PASS (round ${after.round - 1})` }
   return { code: 1, message: `${after.lastVerdictResult ?? 'NEEDS-FIX'} (round ${after.round - 1}): see the verdict comment on the PR.` }
 }
+
+const isMerged = (n) => execFileSync('gh', ['api', `repos/{owner}/{repo}/pulls/${n}`, '--jq', '.merged'], { cwd: ROOT, encoding: 'utf8' }).trim() === 'true'
 
 const trust = (n) => JSON.parse(execFileSync('node', [resolve(PLUGIN, 'scripts/trust.mjs'), '--pr', String(n)], { cwd: ROOT, encoding: 'utf8' })).pr
 
@@ -44,6 +52,10 @@ async function main() {
   }
   const n = Number(process.env.PR_NUMBER)
   if (!Number.isInteger(n) || n < 1) throw new Error(`PR_NUMBER must be a PR number, got ${process.env.PR_NUMBER}`)
+  if (isMerged(n)) {
+    console.log(mergedSkip(n))
+    return 0
+  }
   const before = trust(n)
   execFileSync('git', ['fetch', 'origin', `+refs/pull/${n}/head:refs/heads/pr-${n}`], { cwd: ROOT, stdio: 'inherit' })
   const { query } = await import('@anthropic-ai/claude-agent-sdk')
@@ -63,7 +75,7 @@ async function main() {
     if (m.type === 'system' && m.subtype === 'init') console.log(`auth: ${m.apiKeySource}, model: ${m.model}`)
     if (m.type === 'result') console.log(`session: ${m.subtype}, cost: $${m.total_cost_usd?.toFixed(2)}\n${m.result ?? ''}`)
   }
-  const { code, message } = outcome(before, trust(n))
+  const { code, message } = outcome(before, trust(n), isMerged(n))
   console.log(message)
   return code
 }

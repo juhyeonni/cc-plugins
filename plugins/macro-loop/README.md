@@ -100,7 +100,7 @@ macro-loop and Claude Code's Code Review judge different things, so use both. ma
 
 ## Verify in CI
 
-This repo can run `verify` from a GitHub Actions job, with no session open: `.github/workflows/verify.yml` runs `scripts/ci-verify.mjs` when a draft PR is marked ready for review, or when you add the label `verify`. It never runs on push, since every run costs API credit. The job posts the same verdict comment a session does, and its check fails on NEEDS-FIX or when no verdict was posted. It judges with the base branch's copy of the script and this plugin, so a PR's own changes to them take effect only once merged.
+This repo can run `verify` from a GitHub Actions job, with no session open: `.github/workflows/verify.yml` runs `scripts/ci-verify.mjs` when a draft PR is marked ready for review, or when you add the label `verify`. It never runs on push, since every run costs API credit. The job posts the same verdict comment a session does, and its check fails on NEEDS-FIX or when no verdict was posted, unless the PR is already merged, which it skips. It judges with the base branch's copy of the script and this plugin, so a PR's own changes to them take effect only once merged.
 
 To set it up:
 
