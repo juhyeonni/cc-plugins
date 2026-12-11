@@ -4,7 +4,7 @@
 // other line. The security reviewer judges the PR, not an Issue, so it gets no Issue line (#197).
 export const IDENTIFIER_LINES = {
   'macro-loop:verifier': [
-    /^Axis: (spec|standards)$/,
+    /^Axis: (spec|standards|design)$/,
     /^Issue: #\d+$/,
     /^Spec comment: (\d+|none)$/,
     /^Also closes: (none|#\d+(, #\d+)*)$/,
@@ -13,6 +13,7 @@ export const IDENTIFIER_LINES = {
     /^Answers: (none|\d+@[0-9a-f]{7,40}(, \d+@[0-9a-f]{7,40})*)$/,
     /^Run spec commands: (yes|no)$/,
     /^Run tests and lint: (yes|no)$/,
+    /^Run the app: (yes|no)$/,
   ],
   'macro-loop:security-reviewer': [/^Axis: security$/, /^Base: \S+$/, /^Head: [0-9a-f]{7,40}$/],
 }

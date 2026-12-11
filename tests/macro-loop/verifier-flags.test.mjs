@@ -130,22 +130,23 @@ test("the hook takes its identifier lines from one module, and every line of ver
   const skill = readFileSync(join(ROOT, 'plugins/macro-loop/skills/verify/SKILL.md'), 'utf8')
   const step = skill.slice(skill.indexOf('## 5.'), skill.indexOf('## 6.'))
   const blocks = [...step.matchAll(/```text\n([\s\S]*?)```/g)].map((m) => m[1])
-  assert.equal(blocks.length, 2)
+  // #395: spec, standards, and design for a `UI: yes` spec.
+  assert.equal(blocks.length, 3)
   // #343 AC2: step 5 starts the verifiers only; the security reviewer's lines are in step 9.
   assert.doesNotMatch(step, /Axis: security|macro-loop:security-reviewer/)
   blocks.push(...[...skill.slice(skill.indexOf('## 9.')).matchAll(/```text\n([\s\S]*?)```/g)].map((m) => m[1]))
-  assert.equal(blocks.length, 3)
+  assert.equal(blocks.length, 4)
   const fill = { '<n>': '1', '<id>': '5976278327', '<m>': '2', '<k>': '3', '<base>': 'main', '<sha of the branch>': HEAD, '<answers line>': `6631883012@${HEAD}, 6631883013@abcdef0` }
   const filled = (block) => block.split('\n').filter(Boolean).flatMap((l) => {
     const [name, values] = l.split(/: (.*)/)
     return values.split(' | ').map((v) => `${name}: ${v.replace(/<[^>]+>/g, (p) => fill[p] ?? p)}`)
   })
-  const verifierLines = filled(blocks[0] + blocks[1])
-  assert.equal(verifierLines.length, 22)
+  const verifierLines = filled(blocks[0] + blocks[1] + blocks[2])
+  assert.equal(verifierLines.length, 29)
   assert.equal(verifierLines.filter((l) => l.startsWith('Answers: ')).length, 4)
   for (const l of verifierLines) assert.ok(isIdentifierLine(l), l)
-  assert.deepEqual(filled(blocks[2]), ['Axis: security', 'Base: origin/main', `Head: ${HEAD}`])
-  for (const l of filled(blocks[2])) assert.ok(isIdentifierLine(l, 'macro-loop:security-reviewer'), l)
+  assert.deepEqual(filled(blocks[3]), ['Axis: security', 'Base: origin/main', `Head: ${HEAD}`])
+  for (const l of filled(blocks[3])) assert.ok(isIdentifierLine(l, 'macro-loop:security-reviewer'), l)
 })
 
 test('AC9 (#198): an Answers line of none or <id>@<sha>, … passes; a malformed one is refused, naming it', () => {
@@ -197,4 +198,15 @@ test('#197 AC1: a verifier started with Axis: security is refused', () => {
   const r = hook(verifier(SECURITY))
   assert.equal(r.out.permissionDecision, 'deny')
   assert.ok(r.out.permissionDecisionReason.includes('"Axis: security"'))
+})
+
+test('#395 AC9: a Design verifier prompt with `Axis: design` and `Run the app` is accepted as identifier lines', () => {
+  const prompt = ['Axis: design', 'Issue: #1', 'Spec comment: 5976278327', 'Base: origin/main', `Head: ${HEAD}`, 'Run the app: yes'].join('\n')
+  const r = hook(verifier(prompt))
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(r.out, null, 'the hook passes it through unchanged')
+  assert.deepEqual(r.calls, [])
+  const wrong = hook(verifier(prompt.replace('Axis: design', 'Axis: look')))
+  assert.equal(wrong.out.permissionDecision, 'deny')
+  assert.ok(wrong.out.permissionDecisionReason.includes('"Axis: look"'))
 })

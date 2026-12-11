@@ -4,12 +4,13 @@ export const meta = {
   phases: [
     { title: 'implement', detail: "build each Issue's spec in its own worktree and commit" },
     { title: 'open-pr', detail: 'push each branch and open a draft PR, with the approval passed in' },
-    { title: 'verify', detail: 'two macro-loop:verifier agents per Issue, spec and standards' },
+    { title: 'verify', detail: 'macro-loop:verifier agents per Issue: spec and standards, plus design for a UI: yes spec' },
   ],
 }
 
-// args: { pluginRoot, base, issues: [{ number, slug, spec, start, runSpecCommands, push, branch, pr }] }
+// args: { pluginRoot, base, issues: [{ number, slug, spec, start, runSpecCommands, push, branch, pr, design }] }
 //   start: 'implement' | 'open-pr' | 'verify'; pr: { number, head, answersLine } or null
+//   design: true when the spec has `UI: yes`, which adds the Design verifier (#395)
 // Returns one { number, implement?, openPr?, verify? } per Issue, in the order given: each stage
 // that ran for it. A stage that cannot go on has ok: false and a reason, and no later stage runs
 // for that Issue. No Issue waits for another.
@@ -93,14 +94,15 @@ async function verify(s) {
     `Spec comment: ${i.spec ?? 'none'}`,
     `Base: origin/${args.base}`,
     `Head: ${s.head}`,
-    `Answers: ${i.pr?.answersLine ?? 'none'}`,
+    ...(axis === 'design' ? ['Run the app: yes'] : [`Answers: ${i.pr?.answersLine ?? 'none'}`]),
     ...(axis === 'spec' ? [`Run spec commands: ${i.runSpecCommands ? 'yes' : 'no'}`, 'Run tests and lint: yes'] : []),
   ].join('\n')
   const verifier = (axis) => () =>
     agent(lines(axis), { label: `#${i.number} ${i.slug} · ${axis}`, phase: 'verify', agentType: 'macro-loop:verifier', isolation: 'worktree' })
   // No security reviewer here: execute starts it in the background after it posts a PASS (#343).
-  const [spec, standards] = await parallel([verifier('spec'), verifier('standards')])
-  return { ...s, out: { ...s.out, verify: { pr: s.pr, head: s.head, spec: spec ?? null, standards: standards ?? null } } }
+  const [spec, standards, design] = await parallel([verifier('spec'), verifier('standards'), ...(i.design ? [verifier('design')] : [])])
+  const verdictReports = { pr: s.pr, head: s.head, spec: spec ?? null, standards: standards ?? null, ...(i.design ? { design: design ?? null } : {}) }
+  return { ...s, out: { ...s.out, verify: verdictReports } }
 }
 
 const results = await pipeline(args.issues, (i) => implement(begin(i)), openPr, verify)

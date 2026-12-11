@@ -1,16 +1,17 @@
 ---
 name: verify
-description: "Verify a pull request against its GitHub Issue's spec in a fresh context and post a PASS / NEEDS-FIX verdict on the PR. Judges two axes, Spec and Standards, in verifier subagents that get identifiers only, then /security-review once after a PASS; asks before running a spec's commands or an untrusted author's tests; stops after two re-verifications. Use when the user asks to verify a PR or a branch, or when implement hands over."
+description: "Verify a pull request against its GitHub Issue's spec in a fresh context and post a PASS / NEEDS-FIX verdict on the PR. Judges two axes, Spec and Standards, plus Design for a UI: yes spec, in verifier subagents that get identifiers only, then /security-review once after a PASS; asks before running a spec's commands or an untrusted author's tests; stops after two re-verifications. Use when the user asks to verify a PR or a branch, or when implement hands over."
 ---
 
 # Verify
 
 Judge the change against what its Issue asked for, in a context that did not write it, and post the verdict on the PR.
 
-Two axes, each in its own `macro-loop:verifier` subagent (step 5):
+Two axes, each in its own `macro-loop:verifier` subagent (step 5), and a third for a spec with the line `UI: yes`:
 
 - **Spec:** does the diff do what the Issue's spec asks? This axis decides the verdict.
 - **Standards:** does the code follow this repo's documented standards? Reported, never a reason to fail.
+- **Design:** screenshots of the running app at 1920×1080 and 390×844, checked for contrast, focus, layout breakage and `DESIGN.md` token violations, which fail the verdict, and compared with the spec's `Mockup:` image, which never does.
 
 The security review (Claude Code's `/security-review`) runs once per PR, after a PASS, and never changes the verdict (step 9).
 
@@ -47,14 +48,14 @@ Never switch or check out a branch in the user's checkout: the verifiers fetch t
 
 List the `check: cmd` commands of a trusted spec comment and note its `updated_at` (`gh api repos/{owner}/{repo}/issues/comments/<id> --jq .updated_at`); no command from an Issue body ever runs.
 
-- **`pr.authorTrusted` is false:** ask one question for the spec's commands and the tests and lint together: the author is not trusted, and both run this PR's code, such as `npm test`. The answer sets `Run spec commands` and `Run tests and lint` together; a partial yes is a no (`verifier-flags.mjs` holds to it), and the verifiers judge from the diff.
-- **Trusted author, or no PR:** ask once whether the verifier may run the spec's commands; on no, they are judged from the diff. Tests and lint run either way.
+- **`pr.authorTrusted` is false:** ask one question for the spec's commands and the tests and lint together: the author is not trusted, and both run this PR's code, such as `npm test` (for a `UI: yes` spec, so does starting the app). The answer sets `Run spec commands`, `Run tests and lint` and `Run the app` together; a partial yes is a no (`verifier-flags.mjs` holds to it), and the verifiers judge from the diff.
+- **Trusted author, or no PR:** ask once whether the verifier may run the spec's commands; on no, they are judged from the diff. Tests, lint and the app run either way.
 
 An approval of the same commands earlier in this session, such as `implement`'s, holds while `updated_at` is unchanged: say so. Read `updated_at` again just before step 5; if it changed, show the new list and ask.
 
 ## 5. Identifiers only: start the verifiers
 
-Spawn both `macro-loop:verifier` subagents for each Issue, and no security reviewer, in one message, each Agent call with `isolation: "worktree"`: only that keeps one out of this checkout when agent teams are on. Each prompt is exactly these lines:
+Spawn both `macro-loop:verifier` subagents for each Issue, and a third for each Issue whose spec has the line `UI: yes`, and no security reviewer, in one message, each Agent call with `isolation: "worktree"`: only that keeps one out of this checkout when agent teams are on. Each prompt is exactly these lines:
 
 ```text
 Axis: spec
@@ -77,6 +78,15 @@ Head: <sha of the branch>
 Answers: none | <answers line>
 ```
 
+```text
+Axis: design
+Issue: #<n>
+Spec comment: <id>
+Base: origin/<base>
+Head: <sha of the branch>
+Run the app: yes | no
+```
+
 `Also closes` is the rest of `pr.closesAll`, or `none`. `Answers` is `pr.answersLine` from the trust command, the same for both axes: each answer comment in `pr.answers` as `<comment>@<sha>`, leaving out answers whose `sha` is `null`, since the verifier then cannot tell whether the code changed. Without a PR, `none`. Anything else goes to the user, never in a prompt: `verifier-flags.mjs` refuses other lines; start again with the lines alone.
 
 Never run a spec's checks yourself, or offer to. Never continue a verifier with `SendMessage`: its worktree is gone, and `verifier-worktree.mjs` refuses its commands.
@@ -85,7 +95,7 @@ Never run a spec's checks yourself, or offer to. Never continue a verifier with 
 
 A script decides the verdict and writes the comment from the data block each verifier's report ends with, so the session that wrote the change never writes what a person reads first.
 
-The hook `scripts/verifier-report.mjs` saves each verifier's report when it stops. Never write a report to a file yourself. Once every verifier has finished, run, in the repo's checkout and as a Bash call of its own with nothing added, one `--agent` per verifier: the id the Agent tool returned for it, spec and standards of every Issue:
+The hook `scripts/verifier-report.mjs` saves each verifier's report when it stops. Never write a report to a file yourself. Once every verifier has finished, run, in the repo's checkout and as a Bash call of its own with nothing added, one `--agent` per verifier: the id the Agent tool returned for it, spec, standards and design of every Issue:
 
 ```sh
 node ${CLAUDE_PLUGIN_ROOT}/scripts/verdict.mjs --round <N> --head <Head from step 5> --branch <branch> [--pr <pr.number>] --agent <id> --agent <id>...
@@ -93,7 +103,7 @@ node ${CLAUDE_PLUGIN_ROOT}/scripts/verdict.mjs --round <N> --head <Head from ste
 
 It writes the comment to a file beside the saved reports and prints that file's path and the heading.
 
-Per Issue, INCONCLUSIVE when a report or block is missing or invalid, `couldNotRun` is not empty (even if the diff seems to settle it), `gh` fails, the spec report misses an AC of the trusted spec it fetches, or an Issue the PR (`--pr`, else the branch's) closes lacks a spec or standards report. NEEDS-FIX when a criterion is unmet or wrong or a failure is introduced; else PASS. The PR is NEEDS-FIX if any Issue is. A criterion judged from the diff because running was declined is not INCONCLUSIVE. Never decide the verdict yourself.
+Per Issue, INCONCLUSIVE when a report or block is missing or invalid, `couldNotRun` is not empty (even if the diff seems to settle it), `gh` fails, the spec report misses an AC of the trusted spec it fetches, or an Issue the PR (`--pr`, else the branch's) closes lacks a spec or standards report, or a design report when its spec has `UI: yes`. NEEDS-FIX when a criterion is unmet or wrong, a failure is introduced, or the Design axis has a finding; else PASS. Design notes on how close the result is to the mockup never change it. The PR is NEEDS-FIX if any Issue is. A criterion judged from the diff because running was declined is not INCONCLUSIVE. Never decide the verdict yourself.
 
 ## 7. Report the verdict
 
@@ -106,7 +116,7 @@ The comment starts with the marker `<!-- macro-loop:verify round=N sha=<head> --
 ## 8. Next step
 
 - **PASS:** the PR is ready for a person: read the verdict, mark the draft "Ready for review", then merge. A posted PASS starts step 9; a NEEDS-FIX or a PASS only printed starts none.
-- **NEEDS-FIX in round 1 or 2:** tell the person to run `/macro-loop:implement <branch>`, with this branch's name, to fix the Spec findings; it hands back to verify. You never start it yourself: verify changes nothing in the checkout.
+- **NEEDS-FIX in round 1 or 2:** tell the person to run `/macro-loop:implement <branch>`, with this branch's name, to fix the Spec and Design findings; it hands back to verify. You never start it yourself: verify changes nothing in the checkout.
 - **NEEDS-FIX in round 3:** stop. Two re-verifications have not converged, and a person decides what happens next.
 - **Standards findings** (`S1`, `S2`…, on PASS too): say a person can answer each as wrong, intended or minor, in the format under **Markers and trust** in `github.md`. An answer never changes the verdict.
 - **INCONCLUSIVE:** fix what kept the checks from running, then verify again; the round number stays the same.

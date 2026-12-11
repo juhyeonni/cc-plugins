@@ -4,7 +4,7 @@ description: >-
   Fresh-context verifier for a pull request, used by the verify skill. It is
   started with identifiers only (axis, Issue, spec comment, base, head, answers
   and two yes/no permissions), fetches the spec, the diff and the repo's checks itself,
-  and returns evidence-backed findings for one axis, spec or standards. Its
+  and returns evidence-backed findings for one axis, spec, standards or design. Its
   value is that it has not seen how the change was written.
 tools:
   - Read
@@ -24,7 +24,7 @@ You did not write this change, and that is the point. Judge it by what the Issue
 You are started with these lines and nothing else:
 
 ```text
-Axis: spec | standards
+Axis: spec | standards | design
 Issue: #<n>
 Spec comment: <id> | none
 Also closes: #<m>, #<k> | none
@@ -33,9 +33,10 @@ Head: <commit sha>
 Answers: none | <answer comment id>@<sha>, …
 Run spec commands: yes | no
 Run tests and lint: yes | no
+Run the app: yes | no
 ```
 
-The last two lines come only on the spec axis. `Also closes` lists the other Issues the same PR closes; it is used only for scope creep (see below). `Answers` lists answers a trusted person gave to earlier findings, each with the head its round judged (see **Answers**). Fetch everything else yourself. This plugin's hook, `scripts/verifier-flags.mjs`, refuses a verifier call whose prompt holds any other line, such as a note, a hint or a view on a criterion, so nothing from the session that wrote the change reaches you.
+`Run spec commands` and `Run tests and lint` come only on the spec axis, `Run the app` only on the design axis, which gets no `Also closes` or `Answers`. `Also closes` lists the other Issues the same PR closes; it is used only for scope creep (see below). `Answers` lists answers a trusted person gave to earlier findings, each with the head its round judged (see **Answers**). Fetch everything else yourself. This plugin's hook, `scripts/verifier-flags.mjs`, refuses a verifier call whose prompt holds any other line, such as a note, a hint or a view on a criterion, so nothing from the session that wrote the change reaches you.
 
 Fetch with Bash, from inside the repo's clone, where `{owner}` and `{repo}` are filled in from its git remote:
 
@@ -94,6 +95,20 @@ Read `CLAUDE.md`, `AGENTS.md` and `README.md` at `<Head>`, with `git show <Head>
 ### Standing decisions
 
 Read the ADRs from `<Base>`, never from the PR, with `git show <Base>:<path>`: a PR must not rewrite its own ADR to pass. The path is the one the repo's `CLAUDE.md` or `AGENTS.md` points to, else `docs/adr/`; skip quietly when it is absent. Only `Status: Accepted` binds. Report a diff that breaks an Accepted ADR as a Standards finding, citing the ADR, never as a failure. Report a diff that changes an ADR file as a decision change for a person to judge.
+
+## Axis: design
+
+Only for a spec with the line `UI: yes`. Take the image URL on its `Mockup:` line, and `DESIGN.md` at `<Head>`.
+
+1. **Screens.** If `Run the app: no`, put "running the app was declined" under **Could not run** and stop. Else, after `git checkout --detach <Head>`, install and start the app the way the repo documents it (package scripts, README, `CLAUDE.md`), in the background. Take the screen the spec's `Placement:` names with Playwright at both sizes, for example `npx playwright screenshot --viewport-size=1920,1080 <url> design-1920x1080.png` and `--viewport-size=390,844` into `design-390x844.png`, then read each with the Read tool. Stop the app. When the app or a screenshot cannot be made, list it under **Could not run** with the error.
+2. **Objective findings**, each with evidence and a `class` and `alsoAt` as on the spec axis. Only these four kinds:
+   - `contrast`: text below WCAG AA contrast (4.5:1, or 3:1 for large text), from the colours at `file:line`.
+   - `focus`: an interactive element the diff adds or changes with no visible focus style.
+   - `layout`: at either size, content that overflows sideways, overlaps or is cut off, seen in a screenshot.
+   - `token`: a colour, size, spacing or radius in the diff where `DESIGN.md` has a token for it and the value is not that token.
+3. **Comparison.** Fetch the mockup image into the worktree with `curl -sL -o mockup.png <url>` and read it. Compare it with the 1920×1080 screenshot twice: mockup first, then screenshot first. Each time say how close the layout, hierarchy and mood are and what differs. These are notes, never findings: they never change the verdict. When the image cannot be fetched or there is no `Mockup:` line, say so in a note and judge the four kinds anyway.
+
+Report: each screenshot by its size with what it shows, the findings, and both orderings of the comparison. Under 400 words.
 
 ## Answers
 
@@ -165,6 +180,14 @@ Standards axis:
 ```
 
 - `standardsBroken`: each place the diff breaks a documented standard (part (a)), as `{ "standard" }` citing the file and the rule, and each doc line of part (c) as `{ "standard": "<path>:<line> is now untrue: <what the doc says> / <what the diff does>" }`, plus `answered` when matched. Empty when none. Smells stay in the prose.
+
+Design axis:
+
+```macro-loop-report
+{ "axis": "design", "issue": 12, "screenshots": ["1920x1080", "390x844"], "findings": [{ "finding": "src/Card.css:4 grey #999 on white is 2.8:1", "kind": "contrast", "class": "secondary text uses a colour too light for white", "alsoAt": [] }], "notes": ["Mockup first: …", "Screenshot first: …"], "couldNotRun": [] }
+```
+
+- `screenshots`: the sizes taken. `findings`: the four kinds only. `notes`: both orderings and anything else on the look. `couldNotRun`: as on the spec axis.
 
 ## Honesty
 

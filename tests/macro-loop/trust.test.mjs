@@ -494,3 +494,29 @@ test('import: trust.mjs exports CLOSES and prints nothing when imported', () => 
   assert.equal(r.stdout, '')
   assert.equal(r.stderr.trim(), '7')
 })
+
+test('#395 AC6: config.mockup names a provider and a model and holds no key; a file can turn it off with provider null', () => {
+  assert.deepEqual(run(base({ [CONFIG]: NOT_FOUND })).out.config.mockup, { provider: 'google', model: 'gemini-3.1-flash-image' })
+  assert.deepEqual(Object.keys(TEMPLATE.mockup).sort(), ['model', 'provider'])
+  assert.deepEqual(run(base({ [CONFIG]: contents({ mockup: { provider: 'openai', model: 'gpt-image-2' } }) })).out.config.mockup, { provider: 'openai', model: 'gpt-image-2' })
+  assert.equal(run(base({ [CONFIG]: contents({ mockup: { provider: null } }) })).out.config.mockup.provider, null)
+})
+
+test('#395 D7: an unknown mockup provider, or a provider without a model, is refused', () => {
+  for (const [mockup, why] of [
+    [{ provider: 'midjourney' }, /mockup\.provider/],
+    [{ provider: 'openai', model: '' }, /mockup\.model/],
+  ]) {
+    const bad = run(base({ [CONFIG]: contents({ mockup }) }))
+    assert.notEqual(bad.status, 0)
+    assert.equal(bad.stdout, '')
+    assert.match(bad.stderr, why)
+  }
+})
+
+test('#395 D5: --issue lists the trusted mockup rounds, oldest first, and no mockups key without one', () => {
+  const round = (n) => `<!-- macro-loop:mockup round=${n} -->\n## Mockups, round ${n}`
+  const r = trackingIssue([comment(1, 'juhyeonni', round(1)), comment(2, 'mallory', round(2)), comment(3, 'carol', round(2)), comment(4, 'juhyeonni', `See ${round(3)}`)])
+  assert.deepEqual(r.out.issue.mockups, [1, 3])
+  assert.deepEqual(trackingIssue([comment(1, 'mallory', round(1))]).out.issue, { number: 9, spec: null })
+})

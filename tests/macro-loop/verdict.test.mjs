@@ -663,3 +663,70 @@ test('#279 AC9: the verifier hooks description states as many rules as it lists'
   assert.ok(m, description)
   assert.equal(['one', 'two', 'three', 'four', 'five', 'six', 'seven'].indexOf(m[1]) + 1, m[2].split(/; (?:and )?/).length)
 })
+
+// #395: the Design axis. A spec with `UI: yes` needs a design report; only its objective
+// findings (contrast, focus, layout, token) change the verdict.
+const DESIGN_PROSE = '| Screen | What it shows |\n|---|---|\n| 1920x1080 | the jobs table |'
+const design = (over = {}) => ({ axis: 'design', issue: 12, screenshots: ['1920x1080', '390x844'], findings: [], notes: [], couldNotRun: [], ...over })
+const uiSpecBody = (...ids) => specBody(...ids).replace('## Spec', '## Spec\n\nUI: yes\nPlacement: option a (https://example.com/page)')
+const UI_GH = GH(issueComments(12, [comment(SPEC_ID, 'carol', uiSpecBody('AC1', 'AC2'))]))
+const withDesign = (d = design()) => [...ok(), DESIGN_PROSE + block(d)]
+const designFinding = (text, kind, over = {}) => ({ finding: text, kind, class: CLASS, alsoAt: [], ...over })
+
+test('#395 AC10: each objective Design finding (contrast, focus, layout, token) makes the verdict NEEDS-FIX', () => {
+  for (const kind of ['contrast', 'focus', 'layout', 'token']) {
+    const r = run(withDesign(design({ findings: [designFinding(`the jobs table fails on ${kind}`, kind)] })), undefined, UI_GH)
+    assert.equal(r.status, 0, r.stderr)
+    assert.match(r.stdout, /^## Verify: NEEDS-FIX \(round 1 of 3\)$/m, kind)
+    assert.match(r.stdout, new RegExp(`^- V1 Design \\(${kind}\\): the jobs table fails on ${kind}\\. Class: `, 'm'))
+    assert.match(r.stdout, /to fix the Spec and Design findings/)
+  }
+})
+
+test('#395 AC10: a Design finding of another kind posts nothing', () => {
+  const r = run(withDesign(design({ findings: [designFinding('it looks dull', 'look')] })), undefined, UI_GH)
+  assert.notEqual(r.status, 0)
+  assert.match(r.stderr, /finding that is not \{finding, kind/)
+})
+
+test('#395 AC11: a Design report with only notes leaves the verdict to Spec and Standards, and the notes are in the comment', () => {
+  const notes = ['similar to the mockup in both orderings: the header and the table match', 'the badges look heavier than in the mockup']
+  const pass = run(withDesign(design({ notes })), undefined, UI_GH)
+  assert.equal(pass.status, 0, pass.stderr)
+  assert.match(pass.stdout, /^## Verify: PASS \(/m)
+  assert.ok(pass.stdout.includes(`### Design\n\n${DESIGN_PROSE}\n\nDesign notes (they never change the verdict):\n\n- ${notes[0]}\n- ${notes[1]}\n`))
+  const fail = run([...ok(spec({ criteria: [met('AC1', 'CSV quoted fields'), unmet('AC2', 'empty input')] })), DESIGN_PROSE + block(design({ notes }))], undefined, UI_GH)
+  assert.match(fail.stdout, /^## Verify: NEEDS-FIX/m)
+  assert.match(fail.stdout, /to fix the Spec findings;/)
+  assert.ok(fail.stdout.includes(`- ${notes[0]}`))
+})
+
+test('#395 AC12: a spec without `UI: yes` needs no design report (guards existing behavior)', () => {
+  const r = run(ok())
+  assert.equal(r.status, 0, r.stderr)
+  assert.doesNotMatch(r.stdout, /### Design/)
+})
+
+test('#395 AC12: a spec with `UI: yes` and no design report is INCONCLUSIVE and posts nothing', () => {
+  const r = run(ok(), undefined, UI_GH)
+  assert.notEqual(r.status, 0)
+  assert.match(r.stderr, /INCONCLUSIVE: #12's spec has `UI: yes`, but there is no design report for #12/)
+})
+
+test('#395 D11: a Design verifier that could not run makes the run INCONCLUSIVE', () => {
+  const r = run(withDesign(design({ screenshots: [], couldNotRun: ['npm run dev: the app did not start'] })), undefined, UI_GH)
+  assert.notEqual(r.status, 0)
+  assert.match(r.stderr, /INCONCLUSIVE: the design verifier for #12 could not run: npm run dev: the app did not start/)
+})
+
+test('#395 D9: a Design report that ran without both screen sizes posts nothing', () => {
+  const r = run(withDesign(design({ screenshots: ['1920x1080'] })), undefined, UI_GH)
+  assert.notEqual(r.status, 0)
+  assert.match(r.stderr, /screenshots` at 1920x1080 and 390x844/)
+})
+
+test('#395 D11: a design report for an Issue whose spec has no `UI: yes` posts nothing', () => {
+  const r = run(withDesign())
+  assert.notEqual(r.status, 0)
+  assert.match(r.stderr, /a design report for #12, whose trusted spec has no `UI: yes` line/)
+})

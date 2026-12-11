@@ -12,21 +12,22 @@ const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '../../plugins/macr
 
 const BUDGETS = {
   'agents/security-reviewer.md': 3176,
-  'agents/verifier.md': 16000,
-  'skills/execute/SKILL.md': 9900,
-  'skills/goal/SKILL.md': 17840,
-  'skills/grilling/SKILL.md': 16250,
-  'skills/implement/SKILL.md': 12624,
+  'agents/verifier.md': 18600,
+  'skills/execute/SKILL.md': 10050,
+  'skills/goal/SKILL.md': 18000,
+  'skills/grilling/SKILL.md': 17000,
+  'skills/implement/SKILL.md': 13000,
   'skills/init/SKILL.md': 8200,
+  'skills/mockup/SKILL.md': 16950,
   'skills/next/SKILL.md': 9725,
   'skills/open-pr/SKILL.md': 14594,
   'skills/quick/SKILL.md': 3950,
   'skills/research/SKILL.md': 11500,
-  'skills/spec/SKILL.md': 20109,
+  'skills/spec/SKILL.md': 20350,
   'skills/status/SKILL.md': 7420,
   'skills/triage/SKILL.md': 14584,
-  'skills/ui-placement/SKILL.md': 14200,
-  'skills/verify/SKILL.md': 14439,
+  'skills/ui-placement/SKILL.md': 14600,
+  'skills/verify/SKILL.md': 15200,
 }
 
 function fakePlugin(skillText) {

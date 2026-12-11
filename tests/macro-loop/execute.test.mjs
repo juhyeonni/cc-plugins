@@ -129,12 +129,12 @@ process.exit(r.code ?? 0)
 `
 const BLOCKED_BY = 'api --paginate --slurp repos/{owner}/{repo}/issues/77/dependencies/blocked_by?per_page=100'
 
-function runExecute(blockedBy) {
+function runExecute(blockedBy, specBody = '<!-- macro-loop:spec -->') {
   const tmp = mkdtempSync(join(tmpdir(), 'execute-'))
   mkdirSync(join(tmp, 'bin'))
   writeFileSync(join(tmp, 'bin', 'gh'), STUB)
   chmodSync(join(tmp, 'bin', 'gh'), 0o755)
-  const spec = { id: 1, user: { login: 'carol' }, body: '<!-- macro-loop:spec -->' }
+  const spec = { id: 1, user: { login: 'carol' }, body: specBody }
   writeFileSync(join(tmp, 'stub.json'), JSON.stringify({
     'api user': { stdout: { login: 'carol' } },
     'api repos/{owner}/{repo}': { stdout: { owner: { login: 'carol', type: 'User' }, default_branch: 'main' } },
@@ -399,9 +399,9 @@ test('every line of the workflow verifier prompts is an identifier line from the
     if (o.phase === 'open-pr') return { status: 'opened', pr: 1, head: sha(1), reason: '' }
     return 'report'
   }
-  const { calls } = await runWorkflow([issue(1), issue(2, { start: 'verify', spec: null, runSpecCommands: false, pr: { number: 3, head: sha(2) } })], answer)
+  const { calls } = await runWorkflow([issue(1, { design: true }), issue(2, { start: 'verify', spec: null, runSpecCommands: false, pr: { number: 3, head: sha(2) } })], answer)
   const prompts = (agentType) => calls.filter((c) => c.opts.agentType === agentType).map((c) => c.prompt)
-  assert.equal(prompts('macro-loop:verifier').length, 4)
+  assert.equal(prompts('macro-loop:verifier').length, 5)
   for (const l of prompts('macro-loop:verifier').flatMap((p) => p.split('\n'))) assert.ok(isIdentifierLine(l, 'macro-loop:verifier'), l)
 })
 
@@ -422,4 +422,31 @@ test("#343 AC2, AC3: execute's step 4 passes only the spec and standards reports
   assert.match(step, /verdict\.mjs --security --head <head> --agent <its id>/)
   assert.match(step, /`<!-- macro-loop:security sha=<head> -->`/)
   assert.match(step, /A NEEDS-FIX starts none\./)
+})
+
+test('#395 D11: execute.mjs marks an Issue whose spec has `UI: yes` for the Design axis', () => {
+  const free = { stdout: [[]] }
+  const plain = runExecute(free)
+  assert.equal(plain.status, 0, plain.stderr)
+  assert.equal(plain.out.run[0].design, false)
+  const ui = runExecute(free, '<!-- macro-loop:spec -->\n**Goal:** x\nUI: yes\nPlacement: option a (https://claude.ai/artifact/x)\n')
+  assert.equal(ui.status, 0, ui.stderr)
+  assert.equal(ui.out.run[0].design, true)
+})
+
+test('#395 D11: an Issue marked for the Design axis gets a third worktree verifier, `Axis: design`, and its report back', async () => {
+  const { value, of } = await runWorkflow([issue(61, { design: true }), issue(9, { start: 'verify', pr: { number: 10, head: 'ccc' } })], happy)
+  const v61 = of(61).filter((c) => c.opts.agentType === 'macro-loop:verifier')
+  assert.deepEqual(v61.map((c) => c.opts.label), ['#61 s61 · spec', '#61 s61 · standards', '#61 s61 · design'])
+  assert.equal(v61[2].opts.isolation, 'worktree')
+  assert.equal(v61[2].prompt, 'Axis: design\nIssue: #61\nSpec comment: 9061\nBase: origin/main\nHead: pr61\nRun the app: yes')
+  assert.equal(value[0].verify.design, 'report #61 s61 · design')
+  assert.equal(of(9).filter((c) => c.opts.agentType === 'macro-loop:verifier').length, 2)
+  assert.deepEqual(Object.keys(value[1].verify), ['pr', 'head', 'spec', 'standards'])
+})
+
+test("#395 D11: execute's step 4 passes the design report too, for an Issue whose run has one", () => {
+  const skill = readFileSync(join(ROOT, 'plugins/macro-loop/skills/execute/SKILL.md'), 'utf8')
+  const step = skill.slice(skill.indexOf('## 4.'), skill.indexOf('## 5.'))
+  assert.match(step, /`design` report/)
 })

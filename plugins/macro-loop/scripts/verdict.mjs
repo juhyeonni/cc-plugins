@@ -7,7 +7,8 @@
 //   node verdict.mjs --round <n> --head <sha> --branch <name> [--pr <n>] (--agent <id> | <report file>)...
 //   node verdict.mjs --security --head <sha> (--agent <id> | <report file>)
 //
-// Give one spec and one standards report per Issue the PR closes: as `--agent <id>`, the report
+// Give one spec and one standards report per Issue the PR closes, plus one design report for an
+// Issue whose spec has `UI: yes`: as `--agent <id>`, the report
 // verifier-report.mjs saved when that agent stopped (#176), or as a file. The verdict takes no
 // security report: the security review runs after a PASS and posts a comment of its own (#343),
 // which `--security` writes from the security reviewer's one report to `security-<head>.md`.
@@ -23,6 +24,9 @@
 // the PR closes, which it also finds itself (#270): the PR `--pr` names, or else the branch's open PR (#279).
 // A trusted spec comment updated after the PR's previous verdict on the same head goes under
 // "Decide first" and never changes the result (#279).
+// A spec with the line `UI: yes` also needs a design report (#395): its objective findings
+// (contrast, focus, layout, token) make the verdict NEEDS-FIX, and its notes on similarity and
+// look are posted under it and never change the result. A spec without that line takes none.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isMain } from './is-main.mjs'
@@ -33,6 +37,10 @@ import { reportPath, reportsDir } from './verifier-report.mjs'
 const TAG = '```macro-loop-report'
 const RESULTS = ['met', 'unmet', 'wrong', 'manual']
 const JUDGED = ['ran', 'read', 'manual']
+// The only kinds of Design finding that change the verdict (#395 D10).
+const DESIGN_KINDS = ['contrast', 'focus', 'layout', 'token']
+// The screen sizes a Design verifier takes its screenshots at (#395 D9).
+const SCREEN_SIZES = ['1920x1080', '390x844']
 
 const isObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x)
 const text = (s) => typeof s === 'string' && s.trim() !== ''
@@ -60,6 +68,16 @@ function validate(d, bad) {
     return
   }
   if (!Number.isInteger(d.issue) || d.issue < 1) bad('has no `issue` number')
+  if (d.axis === 'design') {
+    for (const k of ['screenshots', 'notes', 'couldNotRun']) if (!strings(d[k])) bad(`needs \`${k}\`, a list of strings`)
+    if (!d.couldNotRun.length && SCREEN_SIZES.some((size) => !d.screenshots.includes(size))) bad(`needs \`screenshots\` at ${SCREEN_SIZES.join(' and ')} when it ran`)
+    if (!Array.isArray(d.findings)) bad('needs `findings`, a list')
+    for (const f of d.findings) {
+      if (!isObject(f) || !text(f.finding) || !DESIGN_KINDS.includes(f.kind)) bad(`has a finding that is not {finding, kind: ${DESIGN_KINDS.join(' | ')}, class, alsoAt}: ${JSON.stringify(f)}`)
+      classed(f, 'a design finding', bad)
+    }
+    return
+  }
   if (d.axis === 'standards') {
     if (!Array.isArray(d.standardsBroken)) bad('needs `standardsBroken`, a list')
     for (const b of d.standardsBroken) {
@@ -68,7 +86,7 @@ function validate(d, bad) {
     }
     return
   }
-  if (d.axis !== 'spec') bad('needs `axis`, spec, standards or security')
+  if (d.axis !== 'spec') bad('needs `axis`, spec, standards, design or security')
   if (d.spec !== null && !Number.isInteger(d.spec)) bad('needs `spec`, the spec comment id or null')
   if (!Array.isArray(d.criteria)) bad('needs `criteria`, a list')
   const wrong = d.criteria.find((c) => !isCriterion(c))
@@ -102,9 +120,11 @@ export function parseReport(text, name) {
 
 const failed = (spec) => spec.criteria.filter(isFailed)
 const resultOf = (spec) => (failed(spec).length || spec.introducedFailures.length ? 'NEEDS-FIX' : 'PASS')
+const designFindings = (i) => i.design?.data.findings ?? []
+const issueResult = (i) => (resultOf(i.spec.data) === 'NEEDS-FIX' || designFindings(i).length ? 'NEEDS-FIX' : 'PASS')
 
-function checkRan(spec) {
-  if (spec.couldNotRun.length) throw new Error(`INCONCLUSIVE: the spec verifier for #${spec.issue} could not run: ${spec.couldNotRun.join('; ')}`)
+function checkRan(d) {
+  if (d.couldNotRun.length) throw new Error(`INCONCLUSIVE: the ${d.axis} verifier for #${d.issue} could not run: ${d.couldNotRun.join('; ')}`)
 }
 
 // One spec report's own result, for the suite's judgement tier, by the rules the verdict applies to it.
@@ -125,6 +145,7 @@ function byIssue(reports) {
   for (const i of issues.values()) {
     for (const axis of ['spec', 'standards']) if (!i[axis]) throw new Error(`no ${axis} report for #${i.number}`)
     checkRan(i.spec.data)
+    if (i.design) checkRan(i.design.data)
   }
   return [...issues.values()]
 }
@@ -158,10 +179,12 @@ function opening(issues, result, round, branch, specEdits) {
   const items = [
     ...issues.flatMap((i) => failed(i.spec.data).map((c) => `- ${tag(i)}${finding(c, `${c.id} ${c.words}: ${c.result}`)}`)),
     ...numbered('F', issues.flatMap((i) => i.spec.data.introducedFailures.map((f) => [i, f]))).map((s) => s.id + finding(s.f, `Introduced failure: ${s.f.failure}`)),
+    ...numbered('V', issues.flatMap((i) => designFindings(i).map((f) => [i, f]))).map((s) => s.id + finding(s.f, `Design (${s.f.kind}): ${s.f.finding}`)),
   ]
+  const fix = issues.some((i) => designFindings(i).length) ? 'the Spec and Design findings' : 'the Spec findings'
   const next =
     round < 3
-      ? `Next: run \`/macro-loop:implement ${branch}\` to fix the Spec findings; it hands back to verify.`
+      ? `Next: run \`/macro-loop:implement ${branch}\` to fix ${fix}; it hands back to verify.`
       : `This was round ${round} of 3: two re-verifications have not converged, so a person decides what happens next.`
   return ['This PR needs a fix:', '', ...items, '', `${next} ${firstLine}`, ...rest].join('\n')
 }
@@ -208,19 +231,28 @@ export function securityComment({ head, report }) {
   ].join('\n') + '\n'
 }
 
-const sections = (i) => [judgedAgainst(i), '', '### Spec', '', i.spec.prose, '', '### Standards', '', i.standards.prose]
+// The Design section: the verifier's prose, then its notes, which never change the verdict (#395 D10).
+const designSection = (d) => [
+  '',
+  '### Design',
+  '',
+  d.prose,
+  ...(d.data.notes.length ? ['', 'Design notes (they never change the verdict):', '', ...d.data.notes.map((n) => `- ${n}`)] : []),
+]
+
+const sections = (i) => [judgedAgainst(i), '', '### Spec', '', i.spec.prose, '', '### Standards', '', i.standards.prose, ...(i.design ? designSection(i.design) : [])]
 
 export function verdict({ round, head, branch, reports, specEdits = [], waitForSecurity = false }) {
   if (reports.some((r) => r.data.axis === 'security')) throw new Error('the verdict takes no security report: the security review runs after a PASS')
   const issues = byIssue(reports)
-  const result = issues.some((i) => resultOf(i.spec.data) === 'NEEDS-FIX') ? 'NEEDS-FIX' : 'PASS'
+  const result = issues.some((i) => issueResult(i) === 'NEEDS-FIX') ? 'NEEDS-FIX' : 'PASS'
   const criteria = issues.flatMap((i) => i.spec.data.criteria)
   const count = (how) => criteria.filter((c) => c.judged === how).length
   const manual = issues.flatMap((i) => i.spec.data.manualChecks.map((m) => `- ${m}`))
   const body =
     issues.length === 1
       ? sections(issues[0])
-      : issues.flatMap((i) => [`## #${i.number}: ${resultOf(i.spec.data)}`, '', ...sections(i), ''])
+      : issues.flatMap((i) => [`## #${i.number}: ${issueResult(i)}`, '', ...sections(i), ''])
   return [
     `<!-- macro-loop:verify round=${round} sha=${head} -->`,
     `## Verify: ${result} (${result === 'PASS' ? `${count('ran')} of ${criteria.length} criteria ran, ` : ''}round ${round} of 3)`,
@@ -264,6 +296,19 @@ export function checkCoverage(report, spec) {
   const judged = new Set(report.criteria.map((c) => c.id))
   const missing = expected.filter((id) => !judged.has(id))
   if (missing.length) throw new Error(`INCONCLUSIVE: the spec report for #${n} does not judge ${missing.join(', ')} of spec comment ${spec.id}`)
+}
+
+// A spec with the line `UI: yes` needs a design report, and a design report needs such a spec (#395 D11).
+export const isUiSpec = (body) => /^UI: yes\s*$/m.test(String(body ?? ''))
+
+export function checkDesign(reports, specs) {
+  const designs = new Set(reports.filter((r) => r.data.axis === 'design').map((r) => r.data.issue))
+  for (const [n, spec] of specs) {
+    if (isUiSpec(spec?.body) && !designs.has(n)) throw new Error(`INCONCLUSIVE: #${n}'s spec has \`UI: yes\`, but there is no design report for #${n}`)
+  }
+  for (const n of designs) {
+    if (!isUiSpec(specs.get(n)?.body)) throw new Error(`a design report for #${n}, whose trusted spec has no \`UI: yes\` line: the Design axis runs only on such a spec`)
+  }
 }
 
 // The PR `--pr` names, or else the branch's open PR, or null: the branch lookup finds nothing
@@ -335,6 +380,7 @@ function main(argv) {
   const waitForSecurity = config.security?.waitBeforeMerge === true
   const comment = verdict({ round: Number(values.round), head: values.head, branch: values.branch, reports, specEdits, waitForSecurity })
   for (const d of specReports) checkCoverage(d, specs.get(d.issue))
+  checkDesign(reports, specs)
   return write(`verdict-${values.head}.md`, comment, 2)
 }
 

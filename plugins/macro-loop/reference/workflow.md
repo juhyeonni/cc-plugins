@@ -10,6 +10,8 @@ Skills never read this file themselves: `scripts/trust.mjs` prints it as `config
 
 `uiKit` is the claude.ai URL of an artifact that renders the repo's UI markup, for `ui-placement` (which `grilling` calls) to build comparison pages on. `null` means the repo has none.
 
+`mockup` is the image model `mockup` uses: `provider` `google` (key in `GEMINI_API_KEY`) or `openai` (`OPENAI_API_KEY`), or `null` for none, and that provider's `model`. The key comes from the environment only.
+
 `goal` holds the limits of one `goal` run, each a positive integer: `maxHeld` (held children, 3), `maxMinutes` (since the run started, 180) and `maxChildren` (children taken up, 10). The defaults are chosen without data.
 
 `security.waitBeforeMerge` (default `false`): with `true`, a PASS waits for the security comment `verify` posts on its head before `stage.mjs` gives `merge`; with `false`, the PR can merge first and a finding is fixed afterwards.

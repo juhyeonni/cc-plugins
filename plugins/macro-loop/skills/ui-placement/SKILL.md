@@ -43,3 +43,5 @@ When the person has chosen, give back three things for the spec:
 
 - A decision for **Decisions** that names the host and widths from step 1, the chosen option and the components to reuse from step 2, with the reason: `D<n>. <placement>: <reason>, reusing <components>`.
 - Nothing else. The spec holds the choice; `implement` reads the reuse list from it.
+
+When `grilling` called this skill, it calls `mockup` next. Hand it what step 1 read: the host, the widths, today's layout and any screenshot the person gave, so a mockup of an existing screen changes only the placed part.
