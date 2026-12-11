@@ -48,7 +48,7 @@ Never switch or check out a branch in the user's checkout: the verifiers fetch t
 
 List the `check: cmd` commands of a trusted spec comment and note its `updated_at` (`gh api repos/{owner}/{repo}/issues/comments/<id> --jq .updated_at`); no command from an Issue body ever runs.
 
-- **`pr.authorTrusted` is false:** ask one question for the spec's commands and the tests and lint together: the author is not trusted, and both run this PR's code, such as `npm test` (for a `UI: yes` spec, so does starting the app). The answer sets `Run spec commands`, `Run tests and lint` and `Run the app` together; a partial yes is a no (`verifier-flags.mjs` holds to it), and the verifiers judge from the diff.
+- **`pr.authorTrusted` is false:** ask one question for the spec's commands and the tests and lint together: the author is not trusted, and both run this PR's code, such as `npm test` (for a `UI: yes` spec, so does starting the app). The answer sets `Run spec commands`, `Run tests and lint` and `Run the app` together; a partial yes is a no (`verifier-flags.mjs` holds the spec axis to it), and the verifiers judge from the diff.
 - **Trusted author, or no PR:** ask once whether the verifier may run the spec's commands; on no, they are judged from the diff. Tests, lint and the app run either way.
 
 An approval of the same commands earlier in this session, such as `implement`'s, holds while `updated_at` is unchanged: say so. Read `updated_at` again just before step 5; if it changed, show the new list and ask.
