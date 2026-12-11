@@ -14,7 +14,7 @@ Before the first GitHub call, read `${CLAUDE_PLUGIN_ROOT}/reference/core.md` wit
 
 In the repo's checkout, run `node ${CLAUDE_PLUGIN_ROOT}/scripts/execute.mjs` followed by the Issue numbers the user gave, or nothing. It prints one JSON line, `{base, run, left}`. Never pick or leave out an Issue yourself.
 
-- `run`: each Issue's `number`, `start` (`implement`, `open-pr` or `verify`), `spec` (the spec comment's id), `commands` (the spec's `check: cmd` commands), `pr` (`number`, `head`, `round`, `branch`, `answersLine`, or `null`) and `branch`.
+- `run`: each Issue's `number`, `start` (`implement`, `open-pr` or `verify`), `spec` (the spec comment's id), `commands` (the spec's `check: cmd` commands), `pr` (`number`, `head`, `round`, `branch`, `answersLine`, or `null`), `branch` and `design` (the spec has `UI: yes`).
 - `left`: each Issue the script did not take, with its `reason`.
 
 Without numbers, show the `run` list in its order and ask which to take: all, some by number, or none. With numbers, take `run` as it is. Show `left` either way.
@@ -39,20 +39,20 @@ Start the saved workflow `macro-loop:execute-run` once, with the Workflow tool's
 ```json
 { "pluginRoot": "<CLAUDE_PLUGIN_ROOT>", "base": "<base>",
   "issues": [{ "number": 61, "slug": "<short-slug>", "spec": 6036987367, "start": "implement",
-               "runSpecCommands": true, "push": true, "branch": null, "pr": null }] }
+               "runSpecCommands": true, "push": true, "branch": null, "pr": null, "design": false }] }
 ```
 
 - `slug` is a few words from the Issue's title, lowercase, joined by `-`.
-- `branch` and `pr` come from step 1 (`pr` as `{ "number", "head", "answersLine" }`).
+- `branch`, `pr` and `design` come from step 1 (`pr` as `{ "number", "head", "answersLine" }`).
 - `runSpecCommands` and `push` come from the answers in step 2.
 
 If the saved workflow is refused or not found, stop and say so with the error. Never run its script inline instead: a run that does not match the saved workflow is not the one the person approved.
 
-The run returns one entry per Issue, shaped as the workflow's header says. A stage with `ok: false` stopped that Issue, and its `reason` goes in the report. `verify` holds `{pr, head, spec, standards}`: the two verifiers' reports, or `null`.
+The run returns one entry per Issue, shaped as the workflow's header says. A stage with `ok: false` stopped that Issue, and its `reason` goes in the report. `verify` holds `{pr, head, spec, standards}`, plus `design` for a `UI: yes` spec: the verifiers' reports, or `null`.
 
 ## 4. Post the verdicts
 
-For each Issue that reached verify, read the round with `node ${CLAUDE_PLUGIN_ROOT}/scripts/trust.mjs --pr <pr>`, then decide and post its verdict as `verify` steps 6 and 7 do, with the `head` the run judged. The run gives reports, not agent ids, so in place of `--agent` write the run's `spec` and `standards` reports, as they came, each to its own file in a directory made with `mktemp -d`, and pass the files. Post the file the script prints, unchanged. A `null` report counts as missing: post nothing for that Issue, and report it INCONCLUSIVE.
+For each Issue that reached verify, read the round with `node ${CLAUDE_PLUGIN_ROOT}/scripts/trust.mjs --pr <pr>`, then decide and post its verdict as `verify` steps 6 and 7 do, with the `head` the run judged. The run gives reports, not agent ids, so in place of `--agent` write the run's `spec` and `standards` reports, and its `design` report when it has one, as they came, each to its own file in a directory made with `mktemp -d`, and pass the files. Post the file the script prints, unchanged. A `null` report counts as missing: post nothing for that Issue, and report it INCONCLUSIVE.
 
 After each posted PASS, start one `macro-loop:security-reviewer`, with `isolation: "worktree"` and `run_in_background: true`, its prompt exactly the lines `Axis: security`, `Base: origin/<base>` and `Head: <head>`. When it reports, run `node ${CLAUDE_PLUGIN_ROOT}/scripts/verdict.mjs --security --head <head> --agent <its id>` and post the file it prints, unchanged: a comment starting `<!-- macro-loop:security sha=<head> -->`. A NEEDS-FIX starts none.
 

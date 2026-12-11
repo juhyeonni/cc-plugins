@@ -25,7 +25,7 @@ Warn about all of them in one message and ask once.
 
 Note the spec comment's `updated_at` (`gh api repos/{owner}/{repo}/issues/comments/<id> --jq .updated_at`) together with its body.
 
-If the branch you will work on (step 2) has an open PR, read the comment whose id is `pr.lastVerdict`. If that verdict is NEEDS-FIX, its Spec findings are the work for this round.
+If the branch you will work on (step 2) has an open PR, read the comment whose id is `pr.lastVerdict`. If that verdict is NEEDS-FIX, its Spec and Design findings are the work for this round.
 
 If that PR conflicts with its base or the base changed its files (`stage.mjs` says "conflicts with <base>", "changed files this PR touches" or "cannot tell which files"), do this before any other fix: merge `origin/<base>` into the branch, resolve any conflict keeping both sides' intent, run the repo's tests, and commit. Then hand over to `verify` as usual: the merged head needs a verdict.
 
@@ -60,6 +60,8 @@ Uncommitted changes in the user's checkout are not in the way of a worktree. Nev
 Before running any `check: cmd` command from the spec, list them and ask once, as `verify` does: someone else may have written the spec. Never run a command taken from an Issue body. The repo's own tests, typechecker and linter need no question on a branch you made from the default branch. On any other branch, ask once before running them: someone else may have written them.
 
 Use the `tdd` skill where possible, at the seams the spec names, if it is installed. When a bug's cause is unclear, use the `diagnosing-bugs` skill if it is installed. Run typecheck, lint and single test files regularly, then lint and the full suite at the end. Take the lint command the verifier would (scripts, Makefile, CI, `CLAUDE.md`); if none, say lint was skipped. Fix only lint your diff introduces; auto-fix only files it touches.
+
+When the spec has `UI: yes`, the screen follows `DESIGN.md` at the repo root, in Google's DESIGN.md format (prose plus YAML tokens). If the repo has none, this PR creates it from the picked mockup and the decisions. Change a token only as a decision in the spec names it. The image on the spec's `Mockup:` line is the visual target for layout and mood, never for exact text.
 
 If the work shows that the spec is wrong or incomplete, stop and tell the user what and why. Once they agree, edit the spec comment in place and mark the changed item `(changed: <reason>)`. `verify` judges the diff against the comment as written.
 

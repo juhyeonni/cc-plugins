@@ -123,6 +123,7 @@ function decide(argv) {
     const spec = specOfIssue(r.number)
     r.spec = spec.id
     r.commands = spec.id ? specCommands(spec.body) : []
+    r.design = uiState(spec.body) !== 'none'
     const pr = findPr(r.number, ctx.prs, ctx.defaultBranch)
     if (pr?.state === 'open') {
       const comments = list(`repos/{owner}/{repo}/issues/${pr.number}/comments`)

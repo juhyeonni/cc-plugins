@@ -8,6 +8,7 @@
 // On a tracking Issue it also lists the trusted queue items with the id of their answer
 // (`issue.queue`) and names the ones it left out (`issue.queueWarnings`), each child's record
 // (`issue.records`, `issue.recordWarnings`) and the summary comment's id (`issue.summary`).
+// On an Issue with mockup rounds it lists their trusted comments, oldest first (`issue.mockups`, #395).
 //
 //   node trust.mjs [--issue <n>] [--pr <n>]
 //
@@ -85,6 +86,8 @@ function number(flag, value) {
 
 // The limits of one goal run (#221), set under `goal` in the config.
 const GOAL_LIMITS = ['maxHeld', 'maxMinutes', 'maxChildren']
+// The image providers `mockup` can call (#395 D5). The API key is never in the config (D7).
+export const MOCKUP_PROVIDERS = ['google', 'openai']
 
 // What is the same for every Issue and PR in a run: stage.mjs builds it once and passes it on.
 export function trustContext() {
@@ -96,6 +99,9 @@ export function trustContext() {
     if (!Number.isInteger(v) || v < 1) throw new Error(`\`goal.${key}\` in .github/macro-loop.json must be a positive integer`)
   }
   if (typeof config.security?.waitBeforeMerge !== 'boolean') throw new Error('`security.waitBeforeMerge` in .github/macro-loop.json must be true or false')
+  const { provider, model } = config.mockup ?? {}
+  if (provider !== null && !MOCKUP_PROVIDERS.includes(provider)) throw new Error(`\`mockup.provider\` in .github/macro-loop.json must be null or one of ${MOCKUP_PROVIDERS.join(', ')}`)
+  if (provider !== null && !(typeof model === 'string' && model.trim())) throw new Error('`mockup.model` in .github/macro-loop.json must name a model when `mockup.provider` is set')
   const repo = api(['repos/{owner}/{repo}'])
   // In a GitHub Actions job nobody runs the skill, and the job's token cannot read /user:
   // only the list counts (ADR-0021, #346).
@@ -241,6 +247,9 @@ export function recordsOf(comments, trusted) {
 // The goal run's summary comment: the newest trusted one, so a resume edits it and posts no second.
 export const summaryOf = (comments, trusted) => trustedMarked(comments, trusted, '<!-- macro-loop:summary -->').at(-1)?.id ?? null
 
+// The mockup rounds posted on an Issue (#395): trusted comments starting with the mockup marker, oldest first.
+export const mockupsOf = (comments, trusted) => trustedMarked(comments, trusted, '<!-- macro-loop:mockup ').map((c) => c.id)
+
 export const comments = (n) => api(['--paginate', '--slurp', `repos/{owner}/{repo}/issues/${n}/comments`]).flat()
 
 function decide(argv) {
@@ -262,13 +271,16 @@ function decide(argv) {
     const queue = queueOf(issueComments, trusted)
     const records = recordsOf(issueComments, trusted)
     const summary = summaryOf(issueComments, trusted)
+    const mockups = mockupsOf(issueComments, trusted)
     // The queue, record and summary keys appear only on an Issue that has such comments: a tracking Issue.
+    // So does `mockups`, on an Issue with mockup rounds.
     out.issue = {
       number: Number(issueNumber),
       spec: specOf(issueComments, trusted),
       ...(queue.queue.length || queue.queueWarnings.length ? queue : {}),
       ...(records.records.length || records.recordWarnings.length ? records : {}),
       ...(summary ? { summary } : {}),
+      ...(mockups.length ? { mockups } : {}),
     }
   }
   return out

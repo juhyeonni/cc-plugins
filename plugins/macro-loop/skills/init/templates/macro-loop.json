@@ -1,6 +1,7 @@
 {
   "trusted": [],
   "uiKit": null,
+  "mockup": { "provider": "google", "model": "gemini-3.1-flash-image" },
   "goal": { "maxHeld": 3, "maxMinutes": 180, "maxChildren": 10 },
   "security": { "waitBeforeMerge": false },
   "labels": {
