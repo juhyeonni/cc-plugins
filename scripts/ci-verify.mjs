@@ -27,6 +27,15 @@ export const prompt = (n, authorTrusted) => [
 // it at once starts this job as the merge lands, and the verify that follows posts no verdict.
 export const mergedSkip = (n) => `Skipped: PR #${n} is already merged, so there is nothing to verify.`
 
+// Two stops verify makes in CI, where nobody can answer, read from the PR before the run so it
+// starts no agent: a PR without a `Closes #<n>` line has no Issue to judge against, and past
+// the cap (three or more verdicts, the newest NEEDS-FIX) only a person may start another round.
+export function stopReason(n, pr) {
+  if (pr.closesAll.length === 0) return `Skipped: PR #${n} has no Closes #<n> line, so there is no Issue to verify it against. Add one and run verify again, or verify it from a session.`
+  if (pr.round > 3 && pr.lastVerdictResult === 'NEEDS-FIX') return `Skipped: PR #${n} is past verify's round cap with a NEEDS-FIX, so a person decides what happens next. To run another round anyway, ask for it from a session with /macro-loop:verify.`
+  return null
+}
+
 // PASS passes the check; NEEDS-FIX fails it (#346 D9). Only a verdict this run posted counts:
 // `before` is the PR as it stood before the run, so an earlier verdict for the same head, such
 // as a session's PASS, cannot pass a run that posted nothing, which is INCONCLUSIVE, unless the
@@ -57,6 +66,11 @@ async function main() {
     return 0
   }
   const before = trust(n)
+  const stop = stopReason(n, before)
+  if (stop) {
+    console.log(stop)
+    return 0
+  }
   execFileSync('git', ['fetch', 'origin', `+refs/pull/${n}/head:refs/heads/pr-${n}`], { cwd: ROOT, stdio: 'inherit' })
   const { query } = await import('@anthropic-ai/claude-agent-sdk')
   const options = {

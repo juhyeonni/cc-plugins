@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { mergedSkip, outcome, prompt, runFlags, skipReason } from '../../scripts/ci-verify.mjs'
+import { mergedSkip, outcome, prompt, runFlags, skipReason, stopReason } from '../../scripts/ci-verify.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const WORKFLOW = readFileSync(join(ROOT, '.github/workflows/verify.yml'), 'utf8')
@@ -65,4 +65,15 @@ test('a PR merged before the run starts is skipped, and one merged during a run 
   // A verdict this run posted still decides the check, merged or not.
   const needsFix = { head: 'abc1234def', round: 2, lastVerdictSha: 'abc1234def', lastVerdictResult: 'NEEDS-FIX' }
   assert.equal(outcome(before, needsFix, true).code, 1)
+})
+
+test('a PR with no Closes line, or past the round cap with a NEEDS-FIX, is skipped before the agent starts', () => {
+  const pr = (over) => ({ closesAll: [12], round: 1, lastVerdictResult: null, ...over })
+  assert.equal(stopReason(7, pr()), null)
+  assert.match(stopReason(7, pr({ closesAll: [] })), /^Skipped: PR #7 has no Closes/)
+  // Three verdicts, the newest NEEDS-FIX: verify's cap.
+  assert.match(stopReason(7, pr({ round: 4, lastVerdictResult: 'NEEDS-FIX' })), /^Skipped: PR #7 is past verify's round cap/)
+  // Round 3 still runs, and a PASS past round 3 is not the cap.
+  assert.equal(stopReason(7, pr({ round: 3, lastVerdictResult: 'NEEDS-FIX' })), null)
+  assert.equal(stopReason(7, pr({ round: 4, lastVerdictResult: 'PASS' })), null)
 })
