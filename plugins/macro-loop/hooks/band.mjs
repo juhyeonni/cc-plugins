@@ -3,7 +3,8 @@
 // Node. Every export tolerates garbage, never throws and never mutates its arguments.
 //
 // State = { cur, waiting }: cur is the Run the band shows first, waiting the other Issues this
-// session touched and has not finished (oldest first, one per Issue, never cur's) (D3).
+// session touched (oldest first, one per Issue, never cur's) (D3); a done one leaves at the
+// next turn.
 //
 // A goal is not a Run: state.goal = { issue, done, total, merge, running, since, idleSince } is
 // its row, shown first, with the Runs of its children under it. State without a goal has no key.
@@ -60,7 +61,7 @@ const newRun = (at) => ({
 })
 
 // What a Run adopts from its Issue's waiting entry.
-const KEPT = ['pr', 'round', 'stage', 'spec', 'verdict', 'pos', 'held', 'seen']
+const KEPT = ['pr', 'round', 'stage', 'spec', 'verdict', 'pos', 'held']
 
 const same = (a, b) => {
   if (a === b) return true
@@ -109,13 +110,17 @@ const focus = (s, m, at) => {
   if (c.issue === null || c.issue === undefined) {
     const w = takeWaiting(s, m)
     s.cur = { ...c, issue: m }
-    if (w) for (const k of KEPT) if (s.cur[k] == null && w[k] != null) s.cur[k] = w[k]
+    if (!w) return
+    for (const k of KEPT) if (s.cur[k] == null && w[k] != null) s.cur[k] = w[k]
+    if (w.seen) s.cur.seen = true
+    // Only a stage check changes a failed or done row, and the track waits with it (#417 D3, D6).
+    if (w.failed || w.done) Object.assign(s.cur, { failed: w.failed, done: w.done, pos: w.pos })
     return
   }
   const w = takeWaiting(s, m)
   if (keep(c)) park(s, c)
   const base = w ?? newRun(at)
-  s.cur = { ...base, skill: c.skill, running: c.running, since: c.since, issue: m, pos: POS[c.skill] ?? base.pos }
+  s.cur = { ...base, skill: c.skill, running: c.running, since: c.since, issue: m, pos: base.failed || base.done ? base.pos : POS[c.skill] ?? base.pos }
 }
 
 // The goal's tracking Issue is the goal row alone (#237): a Run row drawn for it before it was

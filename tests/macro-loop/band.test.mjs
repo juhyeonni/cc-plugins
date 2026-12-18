@@ -703,6 +703,26 @@ test('#417 AC4, AC5: a row whose check failed stays with what was seen until a c
   }
 })
 
+test('#417 AC4: a failed check after a new skill took the row back keeps it', () => {
+  const before = run([stage(12, 'merge', 2), turnEnd(3), turnStart(4), skill('verify', 5)], two())
+  const s = run([failed(12, 6), stage(13, 'implement', 7)], before)
+  const r = rowFor(s, 12)
+  assert.deepEqual([r.tone, r.action, r.track, r.round], ['unknown', 'stage check failed', '●●●●●◐', 'r2'])
+  assert.deepEqual(docs(s, 12), ['[Spec]', '[PR#112]', '[Verdict]'])
+})
+
+test('#417 AC4, AC5: a failed row taken back by its documents stays failed until a check succeeds', () => {
+  const read = trustFull({ pr: 112, round: 2, issue: 12, spec: 512, verdict: 712 }, 6)
+  for (const next of [[], [stage(13, 'implement', 4)]]) {
+    let s = run([stage(12, 'merge', 2), failed(12, 3), ...next, turnEnd(4), skill('verify', 5), read, turnEnd(7)], two())
+    const r = rowFor(s, 12)
+    assert.deepEqual([r.tone, r.action, r.track, r.round], ['unknown', 'stage check failed', '●●●●●◐', 'r2'])
+    assert.deepEqual(docs(s, 12), ['[Spec]', '[PR#112]', '[Verdict]'])
+    s = run([stage(12, 'merge', 8), turnEnd(9)], s)
+    assert.equal(rowFor(s, 12).action, 'merge the PR')
+  }
+})
+
 test('#417 AC6: a failed check of an Issue never read leaves with the next Issue', () => {
   for (const pre of [[], [skill('verify', 0)]]) {
     const s = run([...pre, stage(13, 'verify', 1), failed(999, 2)])
@@ -735,6 +755,15 @@ test('#417 AC9: a successful merge marks the PR\'s row done, and it leaves at th
       // Its documents read again do not bring the merge back.
       assert.equal(rowFor(run([trustFull({ pr, round: 2, issue }, 11)], s), issue).tone, 'done')
     }
+  }
+})
+
+test('#417 AC9: a merged row a new skill takes back by its documents stays done', () => {
+  const before = run([stage(13, 'merge', 2), stage(12, 'merge', 2), turnEnd(3), turnStart(4)], two())
+  for (const pre of [[], [skill('verify', 5)]]) {
+    const s = run([...merge(113), ...pre, trustFull({ pr: 113, round: 1, issue: 13 }, 6)], before)
+    assert.deepEqual([rowFor(s, 13).tone, rowFor(s, 13).track], ['done', '●●●●●●'])
+    assert.deepEqual(rows(run([turnEnd(7), turnStart(8)], s), { now: 9 }).map((r) => r.issue), [12])
   }
 })
 
