@@ -17,7 +17,9 @@ Run `node ${CLAUDE_PLUGIN_ROOT}/scripts/records.mjs` in the checkout. The first 
 
 Say it first, in one line: `Records: local (.macro-loop/)` or `Records: GitHub (<owner>/<repo>)`. If the script fails, stop and show its error.
 
-**Local:** run the script with `--prepare`, which makes the folder and changes no saved choice. Then read `${CLAUDE_PLUGIN_ROOT}/reference/local.md` with the Read tool and follow it instead of everything below.
+Then run the script with `--use <local|github>`, the mode this run uses: it saves nothing, and the screen shows that mode.
+
+**Local:** read `${CLAUDE_PLUGIN_ROOT}/reference/local.md` with the Read tool and follow it instead of everything below.
 
 **GitHub:** go on here.
 

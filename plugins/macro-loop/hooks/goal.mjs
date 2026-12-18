@@ -6,6 +6,9 @@ const MAX = 3500
 // /goal has no turn limit of its own, and would push Claude on past a question to the person.
 const LIMITS = 'This also counts as met when 20 turns have passed, or when the last message asks the person a question that has to be answered before the work can go on.'
 
+// Said here too because a run skipped it when only local.md asked for it.
+const STARTED = 'The goal starts when this turn ends. End your turn now. Then, before any code: write the tasks in the record, and when two or more of them are implementation tasks, create every one with TaskCreate (load it with ToolSearch if it is deferred) and keep their status current, so the person can watch.'
+
 const DESCRIPTION = `Set the goal the person has just approved in this conversation: Claude Code then keeps this session working until it is met. Call it only after that approval, with the condition they were shown, then end your turn. A turn limit and a stop for questions are added. Call it again, with the same condition, after the person answers a question that stopped the goal.`
 
 // Set by the tool, run once the turn is over: a command cannot run inside the turn that asks for it.
@@ -32,7 +35,7 @@ export function registerGoal(on) {
     if (!condition) return { deny: 'The condition is empty.' }
     if (condition.length > MAX) return { deny: `The condition has ${condition.length} characters; keep it under ${MAX} and point at the record for the rest.` }
     pending = `${condition}\n${LIMITS}`
-    return { result: 'The goal starts when this turn ends. End your turn now.' }
+    return { result: STARTED }
   })
 
   // The person stopping the turn drops the goal with it.

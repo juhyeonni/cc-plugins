@@ -59,9 +59,9 @@ Set `Stage: implement`. Under **Tasks**, write one line per task, in order:
 - implementation: `- [ ] T1. <change>`
 - spec test: `- [ ] T3. Test AC1 · after T1`
 
-Every `test` and `cmd` criterion has a spec test. A `manual` one has none: it goes to the PR for the person. The last task runs the project's tests. Work that needs no split has one implementation task.
+One implementation task per behavior that could be committed alone: two things the person asked for are two tasks, even in one file. One spec test per `test` or `cmd` criterion, never `AC1-AC5` in one line. A `manual` criterion has none: it goes to the PR for the person. The last task runs the project's tests.
 
-The record is the source. If the session has the Task tools, mirror the lines there so the person can watch.
+With two or more implementation tasks, the person watches the work in Claude Code's task list, if the session has `TaskCreate` (load it with ToolSearch when it is deferred). Before changing any code, create one task per line, with the line's text as its subject, and set `addBlockedBy` for each `after`. Set a task to `in_progress` when you start it and to `completed` only when you tick its line. The record stays the source.
 
 ## 4. Build and test
 

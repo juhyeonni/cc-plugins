@@ -52,6 +52,8 @@ async function setup($: any, on: any, remote = '', runs: unknown[] = [], stages:
   on('tool.check', () => ({ decision: 'allow' }))
   on('ui.render', () => ({ type: 'Text', children: [''] }))
   on('process.run', (_$: any, e: any) => {
+    // records.mjs, which hooks/mode.mjs runs at the start, has its own test.
+    if (e.argv[0] === 'node') return { value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     runs.push({ argv: [...e.argv], cwd: e.init?.cwd })
     return { value: remote
       ? { exitCode: 0, stdout: `${remote}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false }
