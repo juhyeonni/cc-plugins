@@ -12,7 +12,7 @@ Skills never read this file themselves: `scripts/trust.mjs` prints it as `config
 
 `mockup` is the image model `grilling` uses for mockups: `provider` `google` (key in `GEMINI_API_KEY`) or `openai` (`OPENAI_API_KEY`), or `null` for none, and that provider's `model`. The key comes from the environment only.
 
-`goal` holds the limits of one `goal` run, each a positive integer: `maxHeld` (held children, 3), `maxMinutes` (since the run started, 180) and `maxChildren` (children taken up, 10). The defaults are chosen without data.
+`goal` holds the limits of one `goal` run, each a positive integer: `maxHeld` (held children, 3), `maxMinutes` (since the run started, 180), `maxChildren` (children taken up, 10) and `maxParallel` (runs at once, 3). The defaults are chosen without data.
 
 `security.waitBeforeMerge` (default `false`): with `true`, a PASS waits for the security comment `verify` posts on its head before `stage.mjs` gives `merge`; with `false`, the PR can merge first and a finding is fixed afterwards.
 

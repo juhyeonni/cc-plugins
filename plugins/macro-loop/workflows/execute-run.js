@@ -55,7 +55,7 @@ async function implement(s) {
 6. If the spec is wrong or incomplete, or you cannot finish, stop and report why with status "stopped".${fixRound}
 
 Return status "committed" with the branch name and the commit's full sha, or "stopped" with the reason and whatever branch you made.`,
-    { label: `#${i.number} ${i.slug}`, phase: 'implement', isolation: 'worktree', schema: IMPLEMENTED })
+    { label: `#${i.number} ${i.slug} · implement`, phase: 'implement', isolation: 'worktree', schema: IMPLEMENTED })
   if (!r) return stop(s, 'implement', 'the agent returned no result')
   if (r.status !== 'committed') return stop(s, 'implement', r.reason || 'stopped')
   if (i.pr && r.branch !== i.branch) return stop(s, 'implement', `the commit is on ${r.branch || 'no branch'}, not on the PR's branch ${i.branch}`)
@@ -78,7 +78,7 @@ async function openPr(s) {
 3. ${pushBy} Never check out or switch a branch, and never post or edit anything else on GitHub.
 
 Return status "opened" with the PR number and its head sha, or "stopped" with the reason (pr 0 and head "" when there is none).`,
-    { label: `#${i.number} ${i.slug}`, phase: 'open-pr', schema: OPENED })
+    { label: `#${i.number} ${i.slug} · open-pr`, phase: 'open-pr', schema: OPENED })
   if (!r) return stop(s, 'openPr', `the agent returned no result: run /macro-loop:open-pr ${s.branch}`)
   if (r.status !== 'opened') return stop(s, 'openPr', r.reason || `stopped: run /macro-loop:open-pr ${s.branch}`)
   return { ...s, pr: r.pr, head: r.head, out: { ...s.out, openPr: { ok: true, pr: r.pr, head: r.head } } }

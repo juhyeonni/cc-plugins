@@ -5,12 +5,12 @@
 // A verifier or the security reviewer starts only when its `Head` is a commit in the session's
 // repo. A workflow's agents do not pass through the Agent tool, so `execute`'s run is checked as a
 // whole: each Issue's spec comment (else its PR head, else its branch) has to be that repo's.
+// A script that calls that run's workflow has to be the one execute.mjs prints (#413, ADR-0020).
 // Anything else passes through unchanged. A lookup that fails refuses the start.
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { REVIEWERS } from './identifier-lines.mjs'
-
-const WORKFLOW = 'macro-loop:execute-run'
+import { isWrapper, WORKFLOW } from './run-wrapper.mjs'
 
 const input = JSON.parse(readFileSync(0, 'utf8'))
 const call = input.tool_input ?? {}
@@ -52,9 +52,11 @@ function issueProblem({ number, spec, pr, branch }) {
   return branch && !hasCommit(`refs/heads/${branch}`) ? `branch ${branch} is not in it` : null
 }
 
+const wraps = input.tool_name === 'Workflow' && String(call.script ?? '').includes(WORKFLOW)
+const runIssues = () => (typeof call.args === 'string' ? JSON.parse(call.args) : call.args)?.issues ?? []
+
 function workflowProblem() {
-  const args = typeof call.args === 'string' ? JSON.parse(call.args) : call.args
-  for (const issue of args?.issues ?? []) {
+  for (const issue of runIssues()) {
     const problem = issueProblem(issue)
     if (problem) return problem
   }
@@ -62,14 +64,16 @@ function workflowProblem() {
 }
 
 function problem() {
-  if (input.tool_name === 'Workflow') return call.name === WORKFLOW ? workflowProblem() : null
+  if (input.tool_name === 'Workflow') return wraps || call.name === WORKFLOW ? workflowProblem() : null
   return REVIEWERS.includes(call.subagent_type) ? agentProblem() : null
 }
 
+const NOT_WRAPPER = `macro-loop: a script that calls ${WORKFLOW} has to be exactly the one execute.mjs prints for the one Issue in its args (ADR-0020), and this one is not. Nothing was started. Pass that Issue's \`script\` unchanged, with its \`number\` and \`slug\` in args.`
+
 let reason
 try {
-  const found = problem()
-  if (found) reason = `macro-loop: the verifiers' worktrees come from the repo this session was started in (${session}), and ${found}. Nothing was started. Start Claude Code in that repo's checkout and run it there.`
+  const found = wraps && !isWrapper(call.script, runIssues()) ? NOT_WRAPPER : problem()
+  if (found) reason = found === NOT_WRAPPER ? found : `macro-loop: the verifiers' worktrees come from the repo this session was started in (${session}), and ${found}. Nothing was started. Start Claude Code in that repo's checkout and run it there.`
 } catch (e) {
   reason = `macro-loop could not check that this change belongs to the repo this session was started in (${session}), so nothing was started: ${e.message}`
 }

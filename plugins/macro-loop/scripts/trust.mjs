@@ -85,7 +85,7 @@ function number(flag, value) {
 }
 
 // The limits of one goal run (#221), set under `goal` in the config.
-const GOAL_LIMITS = ['maxHeld', 'maxMinutes', 'maxChildren']
+const GOAL_LIMITS = ['maxHeld', 'maxMinutes', 'maxChildren', 'maxParallel']
 // The image providers `mockup` can call (#395 D5). The API key is never in the config (D7).
 export const MOCKUP_PROVIDERS = ['google', 'openai']
 
