@@ -114,6 +114,27 @@ test('#413 AC4: a script that calls execute-run and is not the wrapper for the o
   refused(inline(wrapper(1, slug), [{ ...one, slug }]))
 })
 
+test('#413 AC4: a wrapper whose workflow name is escaped, joined or held in a variable is refused', () => {
+  const name = "'macro-loop:execute-run'"
+  const script = wrapper(1, 'add-clamp')
+  assert.ok(script.includes(name))
+  for (const other of ["'macro-loop:execute\\-run'", "'macro-loop:execute'+'-run'", "'macro-loop:execute' + '-run'", '`macro-loop:${"execute"}-run`', 'args.name', "\n  'macro-loop:' + 'execute-run'"]) {
+    for (const issues of [[one], [one, { ...one, number: 2 }]]) {
+      const out = inline(script.replace(name, other), issues)
+      assert.equal(out?.permissionDecision, 'deny', other)
+      assert.match(out.permissionDecisionReason, /plain string/)
+    }
+  }
+})
+
 test('#413 AC5: a script that does not call execute-run passes unchanged', () => {
-  assert.equal(inline("export const meta = { name: 'x', description: 'y' }\nreturn 1", [one], {}), null)
+  const meta = "export const meta = { name: 'x', description: 'y' }\n"
+  for (const body of [
+    'return 1',
+    "return await workflow('other', args)",
+    'return await workflow("other")',
+    'return await workflow(`other`, args)',
+    "return await workflow({ scriptPath: '/x.js' })",
+    "return await agent('Read how a workflow (see the docs) calls workflow() inside')",
+  ]) assert.equal(inline(meta + body, [one], {}), null, body)
 })

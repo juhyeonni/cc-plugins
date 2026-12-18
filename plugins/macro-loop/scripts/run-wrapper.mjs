@@ -20,6 +20,14 @@ export const wrapper = (number, slug) => `export const meta = {
 }
 return await workflow('${WORKFLOW}', args)`
 
+// A workflow() call whose name is not one plain string: escaped, joined, or held in a variable.
+// A call with no argument (as in prose) or with `{ scriptPath }` names no saved workflow.
+const UNREADABLE_NAME = /\bworkflow\((?!\s*(?:(?:'[^'\\\n]*'|"[^"\\\n]*"|`[^`\\$]*`)\s*[,)]|[{)]))/
+
+// Whether `script` calls that workflow, or may: a name that cannot be read counts (ADR-0016).
+// It catches a wrapper that was changed, not a call hidden on purpose.
+export const mayCallRun = (script) => script.includes(WORKFLOW) || UNREADABLE_NAME.test(script)
+
 // Whether `script` is the wrapper for the one Issue in `issues`.
 export function isWrapper(script, issues) {
   if (!Array.isArray(issues) || issues.length !== 1) return false
