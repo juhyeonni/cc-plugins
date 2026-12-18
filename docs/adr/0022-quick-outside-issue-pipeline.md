@@ -1,6 +1,6 @@
 # quick stands outside the Issue pipeline
 
-Status: Accepted
+Status: Superseded by ADR-0023
 
 `/macro-loop:quick` makes no GitHub call. Labels, trusted comments, `skipped:*` records and verdicts do not apply to it. Its record is a local file under `.macro-loop/`, never committed, and its result is called self-checked, never PASS.
 

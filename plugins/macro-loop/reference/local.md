@@ -1,0 +1,122 @@
+# Local records
+
+How `goal` runs when its records are local: one goal, one record file, one draft PR. `core.md`, labels, trusted comments and verdicts do not apply. Nothing leaves this computer except what step 2's approval names.
+
+`<dir>` is `dir` from `records.mjs`. Each Bash call is one command, run as written: no `;`, `&&`, `cd` or added `echo`.
+
+## 1. Settle
+
+Read the code first. Until the person approves step 2, change nothing but the record and run none of the project's code.
+
+Look up whatever code, docs or the web can answer. Ask the person only what blocks the work and only they can decide: behavior, scope, priority, or a one-way door (a public interface, a data format, an irreversible deletion, weaker security). Ask it all in one message, each with a recommended answer. With nothing to ask, go on. Settle the rest yourself and write it as a decision with its reason.
+
+## 2. Spec and approval
+
+Write `<dir>/<YYYY-MM-DD>-<slug>.md`. Never overwrite another record.
+
+```markdown
+# <goal>
+
+Stage: spec
+Branch: <branch, or none>
+Start: <HEAD sha, or none>
+Changed before the start: <paths from git status, or none>
+PR: none
+
+<!-- macro-loop:spec -->
+## Spec
+
+**Goal:** ...
+
+## Tasks
+
+## Results (self-checked)
+
+## Notes
+```
+
+The spec has the sections, the `check:` forms and the rules of `${CLAUDE_PLUGIN_ROOT}/skills/spec/WRITING-RULES.md`, so it can be posted on an Issue as it is. Run `node ${CLAUDE_PLUGIN_ROOT}/scripts/spec-check.mjs <record>` and close each gap in `uncovered` and `guardSuspects`.
+
+Show the spec, and under it what a yes approves:
+
+```text
+Goal: every test and cmd criterion in <record> is met, with its command and output shown in this conversation, <the draft PR is open | the work is committed>, and the record's `Branch:`, `PR:` and `Stage: <merge | done>` lines are written and shown.
+Approves: running the spec's commands and the project's tests, commits on <branch>, <push and one draft PR | nothing leaves this computer>.
+```
+
+Wait for the answer. On a yes, call the `set_goal` tool with the `Goal:` and `Approves:` lines and end the turn: the session then goes on by itself until the goal is met. Without that tool, show the same two lines as one `/goal` message ending in "Or 20 turns have passed." for the person to send. Nothing else is approved: an Issue, a comment or a label needs its own yes. Offer the PR only in a repo with a remote.
+
+A question the person has to answer stops the goal. After the answer, if tasks are left, call `set_goal` again with the same lines.
+
+Outside git, offer `git init`. On a no, go on without commits or a PR.
+
+A decision or criterion that turns out wrong is not yours to change: show the new wording and wait.
+
+## 3. Tasks
+
+Set `Stage: implement`. Under **Tasks**, write one line per task, in order:
+
+- implementation: `- [ ] T1. <change>`
+- spec test: `- [ ] T3. Test AC1 · after T1`
+
+Every `test` and `cmd` criterion has a spec test. A `manual` one has none: it goes to the PR for the person. The last task runs the project's tests. Work that needs no split has one implementation task.
+
+The record is the source. If the session has the Task tools, mirror the lines there so the person can watch.
+
+## 4. Build and test
+
+On the default branch, make a branch first, and write it on the `Branch:` line. Take one task at a time, and tick its line when it is done.
+
+- Before implementing, run each new criterion's check once: it has to fail. One that passes already checks nothing, unless it is marked `(guards existing behavior)`.
+- Commit each task that changed files, adding its own files by path, never `git add -A`. If a task needs a file listed under **Changed before the start**, stop and ask.
+- A failed spec test goes back to implementation. Never weaken a check or a test to make it pass.
+- Under **Results**, give each criterion `met` with the command and the line that shows it, `unmet` with the error, or `manual` with what to look at. Show the same here.
+- An idea outside the spec is one line under **Notes**. Do not build it.
+
+## 5. Ship check
+
+After the last change, run every check and the project's tests again. Ship only when all of these hold:
+
+- every `test` and `cmd` criterion is `met`;
+- the project's tests pass, and any that failed at the start are named;
+- `git diff <Start>...HEAD` holds nothing the spec does not ask for;
+- no question is open, and nothing from before the start is committed.
+
+Otherwise go back to step 4, or stop and say what is in the way.
+
+## 6. Draft PR
+
+When the approval did not name a PR, set `Stage: done` and go to step 7.
+
+Run `gh api repos/{owner}/{repo} --jq '[.fork, .permissions.push]'`. Go on only for `[false,true]`. For anything else, or with no `gh`, push nothing: write the body, show it, and say the person opens this one.
+
+Open one PR. Past about 400 changed lines, or when a part must ship or be reverted alone, propose a split before pushing.
+
+Push, then write the body and open the draft by steps 4 and 5 of `${CLAUDE_PLUGIN_ROOT}/skills/open-pr/SKILL.md`, with these differences:
+
+- the repo's own PR template wins over that one;
+- a `Closes #<n>` line only for an Issue the person named;
+- no link to the spec and no bare `AC1` or `D1`: a reviewer cannot see the record;
+- each `manual` criterion goes under **Review focus**.
+
+Set `Stage: merge` and the `PR:` line. Never merge and never mark the draft ready.
+
+## 7. Report
+
+Give each criterion's result and evidence, the PR or branch, and the record's path. Call the result **self-checked**, never PASS or verified. List the ideas under **Notes**.
+
+Never start a reviewer on your own. When asked, start one general-purpose subagent with exactly this prompt, and add its findings to the record under `## Review`:
+
+```text
+Review a change against its acceptance criteria. For each criterion answer met, unmet or cannot tell, with file:line evidence. Then list bugs the change introduces. Change no file.
+Diff: git diff <Start sha>, plus the untracked files from git ls-files --others --exclude-standard
+Not part of the change: <Changed before the start>
+Criteria:
+<the criteria lines>
+```
+
+## Resume
+
+With no goal given, list the records whose `Stage:` is not `merge` or `done`, with stage, ticked tasks and branch, and ask which one.
+
+Given a record, compare its ticked tasks with `git log` on its branch and correct the record first. At `Stage: spec`, go on at step 2. Otherwise ask for the approval again as in step 2, since it does not carry over to a new session, and go on at the first task not ticked. A record with `Status: open` in place of `Stage:` came from `quick`: its criteria are approved, so go on at step 3.

@@ -1,12 +1,21 @@
 ---
 name: init
-description: "Set up a GitHub repo for the macro-loop skills: create the labels, add bug and feature Issue templates, and write .github/macro-loop.json, each only after approval. Always adds .macro-loop/ to .gitignore. Optional; the other skills work with the defaults without it."
+description: "Choose where macro-loop keeps its records in this repo and set it up. Local: a .macro-loop/ folder git ignores, and nothing else. GitHub: labels, bug and feature Issue templates and .github/macro-loop.json, each only after approval. Optional."
 disable-model-invocation: true
 ---
 
 # Init
 
-Set up the repo so the other skills have their labels, Issue templates and config.
+## 0. Choose
+
+Run `node ${CLAUDE_PLUGIN_ROOT}/scripts/records.mjs` and show the current choice, if any. Unless the person named one, ask where the records go:
+
+- **Local:** in `.macro-loop/`, for this person only. The repo does not change. Fits solo work and other people's projects.
+- **GitHub:** in Issues, for everyone who uses the repo. Adds labels, Issue templates and a config file.
+
+Save the answer with `node ${CLAUDE_PLUGIN_ROOT}/scripts/records.mjs --set <local|github>`. If it fails, stop and show its error.
+
+For **local**, that is all: say where the folder is, that git ignores it, that it has no backup, and that `/macro-loop:goal <goal>` starts. For **GitHub**, go on: set up the repo so the other skills have their labels, Issue templates and config.
 
 Before the first GitHub call, read `${CLAUDE_PLUGIN_ROOT}/reference/core.md` with the Read tool. Then run `node ${CLAUDE_PLUGIN_ROOT}/scripts/trust.mjs` in the repo's checkout. **Trust and trust.mjs** in `core.md` says what it prints.
 
