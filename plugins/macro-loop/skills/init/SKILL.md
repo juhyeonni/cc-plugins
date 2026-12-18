@@ -64,7 +64,7 @@ Show what each approved section will do: the labels to create and the files to w
 
 - Create the labels with REST (see `github.md`).
 - Write the files.
-- Without asking, add the line `.macro-loop/` to `.gitignore`, creating the file if needed, unless the line is already there: it keeps `quick`'s records out of the repo.
+- Without asking, add the line `.macro-loop/` to `.gitignore`, creating the file if needed, unless the line is already there: it keeps `goal`'s local records out of the repo.
 - Ask whether to commit the files; if yes, commit them to the current branch.
 
 ## 4. Done

@@ -1,6 +1,6 @@
 ---
 name: triage
-description: "Triage GitHub Issues: propose a priority, a state and a source label for each untriaged Issue, and apply them after approval. Also takes a new request described in the conversation and, after approval, opens its Issue already triaged. Use when the user wants to triage or re-label an Issue, or to register a bug or a feature request as an Issue. To only see what needs attention, use status."
+description: "Triage GitHub Issues: propose a priority, a state and a source label for each untriaged Issue, and apply them after approval. Also takes a new request described in the conversation and, after approval, opens its Issue already triaged. Use when the user wants to triage or re-label an Issue, or to register a bug or a feature request as an Issue."
 ---
 
 # Triage
