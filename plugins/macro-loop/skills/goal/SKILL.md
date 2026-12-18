@@ -75,7 +75,7 @@ A child whose spec the person does not approve, or whose run gets a no or no ans
 
 ## 5. Run
 
-Read `${CLAUDE_PLUGIN_ROOT}/reference/run.md` with the Read tool and follow its steps 1, 3, 4 and 5, worktree cleanup included, for the children that have an approved spec and no hold: pass their numbers to `execute.mjs`. Skip its step 2: the answers from step 4 decide `runSpecCommands` and `push`.
+Read `${CLAUDE_PLUGIN_ROOT}/reference/run.md` with the Read tool and follow its steps 1, 3, 4 and 5, worktree cleanup included, for the children that have an approved spec and no hold: pass their numbers to `execute.mjs`.
 
 Start the saved workflow `macro-loop:execute-run` with the Workflow tool's `name`, never by `scriptPath` and never inline. If it is refused or not found, stop and say so with the error: only the saved workflow is the run the person approved.
 

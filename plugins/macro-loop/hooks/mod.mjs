@@ -94,7 +94,7 @@ function lastJson(out, ok) {
 const num = (v) => (Number.isInteger(v) && v > 0 ? v : null)
 
 // The band events one main-loop Bash call gives: a stage check, a trust check, a PR created,
-// the Issues an execute run carries and its report (#239).
+// the Issues a run carries and its report (#239).
 export function bashEvents(command, r, at) {
   const cmd = String(command ?? '')
   const out = typeof r.result?.stdout === 'string' ? r.result.stdout : (r.text ?? '')

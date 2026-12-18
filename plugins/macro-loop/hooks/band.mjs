@@ -7,7 +7,7 @@
 //
 // A goal is not a Run: state.goal = { issue, done, total, merge, running, since, idleSince } is
 // its row, shown first, with the Runs of its children under it. State without a goal has no key.
-// `ordinary: true` hides that row (#409): `goal` was given ordinary Issues, so there is no goal
+// `hidden: true` hides that row (#409): `goal` was given ordinary Issues, so there is no goal
 // to count. A tracking Issue seen later brings it back.
 //
 // A Run is held (#240) while a goal is in the band and its Issue waits on the goal's question
@@ -145,7 +145,7 @@ const goalStage = (s, ev, at) => {
     delete s.goal
     return
   }
-  s.goal = { ...(s.goal ?? { running: false, since: at, idleSince: null }), issue: ev.issue, merge: ev.stage === 'merge', ordinary: false }
+  s.goal = { ...(s.goal ?? { running: false, since: at, idleSince: null }), issue: ev.issue, merge: ev.stage === 'merge', hidden: false }
   if (ev.stage === 'goal') dropRun(s, ev.issue)
   const n = /^(\d+) of (\d+) children done/.exec(String(ev.why ?? ''))
   if (n) Object.assign(s.goal, { done: Number(n[1]), total: Number(n[2]) })
@@ -153,8 +153,8 @@ const goalStage = (s, ev, at) => {
 
 // #409 D8: `goal` took up an ordinary Issue. Its Run starts here, unless a skill already started one.
 const takeOrdinary = (s) => {
-  if (!s.goal || s.goal.issue !== null || s.goal.ordinary) return
-  s.goal.ordinary = true
+  if (!s.goal || s.goal.issue !== null || s.goal.hidden) return
+  s.goal.hidden = true
   if (s.cur?.running) return
   if (s.cur && keep(s.cur)) park(s, s.cur)
   const { running, since, idleSince } = s.goal
@@ -169,7 +169,7 @@ const step = (s, ev) => {
       if (!SKILLS.includes(name)) return
       if (name === 'goal') {
         if (s.cur?.running) Object.assign(s.cur, { running: false, idleSince: at })
-        s.goal = { issue: null, ordinary: false, done: 0, total: 0, merge: false, running: true, since: at, idleSince: null }
+        s.goal = { issue: null, hidden: false, done: 0, total: 0, merge: false, running: true, since: at, idleSince: null }
         return
       }
       const stopped = s.cur && !s.cur.running && STOPPED.includes(s.cur.stage)
@@ -210,7 +210,7 @@ const step = (s, ev) => {
       // closes) its spec: undefined when the output named no Issue, null when it has none yet.
       if (!optNum(ev.pr) || !optNum(ev.issue) || (ev.pr == null && ev.issue == null)) return
       if (s.goal && ev.issue != null && (ev.tracking === true || s.goal.issue === ev.issue)) {
-        Object.assign(s.goal, { issue: ev.issue, ordinary: false })
+        Object.assign(s.goal, { issue: ev.issue, hidden: false })
         dropRun(s, ev.issue)
         return
       }
@@ -243,7 +243,7 @@ const step = (s, ev) => {
     }
     case 'execute':
       // Several ordinary Issues: their rows come from here, not from a stage check.
-      if (s.goal?.issue === null) s.goal.ordinary = true
+      if (s.goal?.issue === null) s.goal.hidden = true
       carry(s, ev.run, at)
       return
     case 'report':
@@ -256,14 +256,14 @@ const step = (s, ev) => {
       s.cur.pr = ev.pr
       return
     case 'turnStart':
-      if (s.goal && !s.goal.merge && !s.goal.ordinary) s.goal.running = true
+      if (s.goal && !s.goal.merge && !s.goal.hidden) s.goal.running = true
       if (s.cur?.done) s.cur = s.waiting.pop() ?? null
       // A skill's own row (no stage since it started) goes on: the person answered it.
       else if (s.cur?.skill && s.cur.skill !== 'run' && s.cur.stage === null && !s.cur.failed) s.cur.running = true
       return
     case 'turnEnd':
       if (s.cur?.running) Object.assign(s.cur, { running: false, idleSince: at })
-      if (s.goal?.running && !s.goal.ordinary) Object.assign(s.goal, { running: false, idleSince: at })
+      if (s.goal?.running && !s.goal.hidden) Object.assign(s.goal, { running: false, idleSince: at })
       return
     case 'sessionEnd':
       if (ev.reason === 'clear' || ev.reason === 'resume') {
@@ -392,7 +392,7 @@ export function rows(state, opts) {
     const cur = isObj(state) && isObj(state.cur) ? state.cur : null
     const waiting = isObj(state) && Array.isArray(state.waiting) ? state.waiting.filter(isObj) : []
     const runs = cur ? [cur, ...waiting] : waiting
-    const goal = isObj(state) && isObj(state.goal) && !state.goal.ordinary ? state.goal : null
+    const goal = isObj(state) && isObj(state.goal) && !state.goal.hidden ? state.goal : null
     if (!runs.length && !goal) return null
     const ctx = { isWorking: o.isWorking === true, now: Number.isFinite(o.now) ? o.now : 0, base: repoBase(o.repo), hasGoal: goal !== null }
     const out = runs.map((r) => rowOf(r, ctx, r === cur))
