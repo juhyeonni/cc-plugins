@@ -33,7 +33,7 @@ See each plugin's own README for details, setup, and usage.
 
 | Plugin | Description | Requirements | Version | Install |
 |---|---|---|---|---|
-| [macro-loop](plugins/macro-loop/) | A regular routine for AI-assisted development on GitHub Issues: triage, grill, spec, implement, open a PR, and verify in a fresh context. | GitHub / gh CLI / Claude Code 2.1.287+ for the band | 0.15.0 | `/plugin install macro-loop@juhyeonni` |
+| [macro-loop](plugins/macro-loop/) | A regular routine for AI-assisted development on GitHub Issues: triage, grill, spec, implement, open a PR, and verify in a fresh context. | GitHub / gh CLI / Claude Code 2.1.287+ for the band | 0.16.0 | `/plugin install macro-loop@juhyeonni` |
 
 ### Deliverables — output that goes to a reader or viewer
 
