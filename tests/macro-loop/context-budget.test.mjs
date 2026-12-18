@@ -2,7 +2,7 @@
 // A PR that shrinks a skill lowers its budget here.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -15,17 +15,14 @@ const BUDGETS = {
   'agents/verifier.md': 18600,
   // Counts every input's files; a run reads only its own: local.md, or core.md and the files it needs (ADR-0023, #409).
   'skills/goal/SKILL.md': 32600,
-  'skills/grilling/SKILL.md': 17000,
+  // Counts the two UI reference files, which a run reads only for a visible change (#408).
+  'skills/grilling/SKILL.md': 27450,
   'skills/implement/SKILL.md': 13000,
   'skills/init/SKILL.md': 8900,
-  'skills/mockup/SKILL.md': 16950,
   'skills/open-pr/SKILL.md': 14594,
-  'skills/quick/SKILL.md': 8950,
   'skills/research/SKILL.md': 11500,
   'skills/spec/SKILL.md': 20350,
-  'skills/status/SKILL.md': 7420,
-  'skills/triage/SKILL.md': 14584,
-  'skills/ui-placement/SKILL.md': 14600,
+  'skills/triage/SKILL.md': 14530,
   'skills/verify/SKILL.md': 15200,
 }
 
@@ -59,6 +56,15 @@ test('#409 AC3: goal says what each input does and names the file it reads for i
   assert.match(row('One tracking Issue'), /Resume/)
   assert.match(row('One ordinary Issue'), /reference\/one-issue\.md/)
   assert.match(row('Several Issues'), /reference\/run\.md/)
+})
+
+test('#408 AC2: grilling loads both UI reference files, and only for a visible change', () => {
+  const files = loadSet(PLUGIN, 'skills/grilling/SKILL.md')
+  for (const ref of ['reference/ui-placement.md', 'reference/mockup.md']) {
+    assert.ok(files.includes(ref), ref)
+    assert.ok(existsSync(join(PLUGIN, ref)), ref)
+  }
+  assert.match(readFileSync(join(PLUGIN, 'skills/grilling/SKILL.md'), 'utf8'), /Read `ui-placement\.md` and `mockup\.md` only for a visible change/)
 })
 
 test('a load set over its budget is named, with how far over', () => {

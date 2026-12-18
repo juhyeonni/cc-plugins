@@ -29,7 +29,7 @@ const text = (s, now, isWorking, o = {}) => lines(render(s, { now, isWorking, co
 const pick = (r) => r && { tone: r.tone, stage: r.stage, action: r.action, track: r.track, round: r.round, time: r.time }
 
 test('constants: the skills, stages, track cells and columns the band knows', () => {
-  assert.deepEqual(SKILLS, ['triage', 'grilling', 'research', 'ui-placement', 'spec', 'implement', 'open-pr', 'verify', 'goal'])
+  assert.deepEqual(SKILLS, ['triage', 'grilling', 'research', 'spec', 'implement', 'open-pr', 'verify', 'goal'])
   assert.deepEqual(STAGES, ['triage', 'grilling', 'implement', 'open-pr', 'verify', 'resumable', 'wait', 'merge', 'stop', 'done', 'goal'])
   assert.deepEqual(TRACK, ['triage', 'grilling', 'implement', 'open-pr', 'verify', 'merge'])
   assert.deepEqual(COLUMNS, ['symbol', 'number', 'track', 'stage', 'action', 'round', 'time', 'spec', 'pr', 'verdict'])
@@ -64,7 +64,7 @@ test('AC7: each Band row comes from its events', async (t) => {
     assert.equal(at('3 verdicts and the newest is NEEDS-FIX').action, 'decide: NEEDS-FIX 3×')
     assert.equal(at('more than one state label: ready, needsInfo').action, 'decide: state labels conflict')
     assert.equal(at('no rule fits: states=[] priority=true').action, 'decide: no rule fits')
-    assert.equal(at('something new \u001b[31m').action, 'decide: see /macro-loop:status')
+    assert.equal(at('something new \u001b[31m').action, 'decide: read the Issue')
     assert.equal(at('x').stage, 'verify')
     assert.equal(at('x').track, '●●●●◐○')
     // No stage seen before the stop: no track, and the stage reads stop.
@@ -89,9 +89,9 @@ test('AC7: each Band row comes from its events', async (t) => {
     const s = run([skill('goal', 0), stage(12, 'verify', 1), failed(12, 2)])
     for (const w of [true, false]) {
       const r = row(s, MIN, w)
-      assert.deepEqual([r.tone, r.stage, r.action, r.track], ['unknown', 'verify', 'run /macro-loop:status', '●●●●◐○'])
+      assert.deepEqual([r.tone, r.stage, r.action, r.track], ['unknown', 'verify', 'stage check failed', '●●●●◐○'])
     }
-    assert.deepEqual(text(s, MIN, false), ['?  #12  ●●●●◐○  verify  run /macro-loop:status'])
+    assert.deepEqual(text(s, MIN, false), ['?  #12  ●●●●◐○  verify  stage check failed'])
   })
   await t.test('done, then gone at the next turn', () => {
     const s = run([skill('goal', 0), stage(12, 'done', 1), turnEnd(2)])
@@ -144,14 +144,17 @@ test('D10: a skill after a ◆ merge row starts a new run and keeps the Issue as
   }
 })
 
-test('#238: research and ui-placement keep the current Issue on the grilling cell', () => {
-  for (const name of ['research', 'ui-placement']) {
-    const s = run([skill('goal', 0), stage(12, 'grilling', 1), skill(name, 2)])
-    assert.equal(s.cur.issue, 12, name)
-    assert.deepEqual(s.waiting, [], name)
-    const r = working(s, 3)
-    assert.deepEqual([r.issue, r.stage, r.track], [12, name, '●◐○○○○'], name)
-  }
+test('#238: research keeps the current Issue on the grilling cell', () => {
+  const s = run([skill('goal', 0), stage(12, 'grilling', 1), skill('research', 2)])
+  assert.equal(s.cur.issue, 12)
+  assert.deepEqual(s.waiting, [])
+  const r = working(s, 3)
+  assert.deepEqual([r.issue, r.stage, r.track], [12, 'research', '●◐○○○○'])
+})
+
+test('#408 AC7: a ui-placement skill event changes nothing', () => {
+  const s = run([skill('goal', 0), stage(12, 'grilling', 1), skill('grilling', 2)])
+  assert.equal(reduce(s, { type: 'skill', skill: 'macro-loop:ui-placement', at: 3 }), s)
 })
 
 test('AC9: events with an agentId leave the state unchanged', () => {
@@ -462,10 +465,10 @@ test('AC25: past four Issues the band shows four rows and a +N more row', () => 
   assert.equal(rows(five, { now: 0 }).length, 5)
   const out = lines(render(five, { now: 31 * MIN, columns: WIDE }))
   assert.equal(out.length, 5)
-  assert.equal(out[4], '+1 more · /macro-loop:status')
+  assert.equal(out[4], '+1 more')
   assert.match(out[0], /^◇ {2}#101/)
   const six = run([skill('goal', 31 * MIN), stage(55, 'merge', 31 * MIN), turnEnd(31 * MIN)], five)
-  assert.equal(lines(render(six, { now: 32 * MIN, columns: WIDE }))[4], '+2 more · /macro-loop:status')
+  assert.equal(lines(render(six, { now: 32 * MIN, columns: WIDE }))[4], '+2 more')
   assert.equal(render(four(), { now: 0, columns: WIDE }).more, null)
 })
 
@@ -608,7 +611,7 @@ test('#241 AC1: a goal\'s children read as a tree and its track is a bar of its 
   // Past four rows, the last child shown closes the tree.
   const more = render(run([stage(1, 'wait', 0), turnEnd(0)], goalBand()), { now: MIN, columns: WIDE })
   assert.deepEqual(numbers(more), ['#242', '├ #1', '├ #237', '└ #240'])
-  assert.equal(more.more, '+1 more · /macro-loop:status')
+  assert.equal(more.more, '+1 more')
 })
 
 test('#241 AC2: in a goal band the columns after the number line up on every row', () => {

@@ -520,3 +520,11 @@ test('#395 D5: --issue lists the trusted mockup rounds, oldest first, and no moc
   assert.deepEqual(r.out.issue.mockups, [1, 3])
   assert.deepEqual(trackingIssue([comment(1, 'mallory', round(1))]).out.issue, { number: 9, spec: null })
 })
+
+test('#408 AC6: uiKit and the uiPlacement label keep their config keys and defaults', () => {
+  const defaults = run(base({ [CONFIG]: NOT_FOUND })).out.config
+  assert.deepEqual([defaults.uiKit, defaults.labels.skipped.uiPlacement], [null, 'skipped:ui-placement'])
+  const uiKit = 'https://claude.ai/artifact/kit'
+  const { config } = run(base({ [CONFIG]: contents({ uiKit, labels: { skipped: { uiPlacement: 'no-placement' } } }) })).out
+  assert.deepEqual([config.uiKit, config.labels.skipped.uiPlacement], [uiKit, 'no-placement'])
+})

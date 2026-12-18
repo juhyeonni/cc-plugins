@@ -5,7 +5,7 @@
 //   node execute.mjs [<n> ...]      the candidates, as one JSON line: {run, left}
 //   node execute.mjs --report <file> the report table for the results in <file> (JSON)
 //
-// Run it in the repo's checkout, like status.mjs. It reads only. On any failure it prints
+// Run it in the repo's checkout, like stage.mjs. It reads only. On any failure it prints
 // nothing and exits non-zero with the error.
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -13,12 +13,11 @@ import { isMain } from './is-main.mjs'
 import { parseArgs } from 'node:util'
 import { api, findPr, list, runContext, stageOfIssue } from './stage.mjs'
 import { answersOf, prState, specOf } from './trust.mjs'
-import { statusLines } from './status.mjs'
 
 // The stages a machine can carry on without a person.
 export const START = ['implement', 'open-pr', 'verify']
 const UNTRUSTED = 'the PR author is not trusted: verify it with /macro-loop:verify'
-const NO_PLACEMENT = 'the spec has UI: yes and no Placement: line: choose one with /macro-loop:ui-placement'
+const NO_PLACEMENT = 'the spec has UI: yes and no Placement: line: choose one with /macro-loop:grilling'
 
 const lower = (login) => String(login ?? '').toLowerCase()
 
@@ -27,6 +26,25 @@ export function uiState(body) {
   const text = String(body ?? '')
   if (!/^UI: yes\s*$/m.test(text)) return 'none'
   return /^Placement:\s*\S/m.test(text) ? 'placed' : 'missing'
+}
+
+const rank = (row) => (row.stage === 'resumable' ? 0 : row.gate ? 1 : 2)
+
+// One row per Issue not done, with the stage stageFor gives it: what a person must do comes
+// first, then the least recently updated. An Issue that cannot be read is an `error` row.
+export function stageRows(issues, stageFor) {
+  return issues
+    .map((i) => {
+      let result
+      try {
+        result = stageFor(i)
+      } catch (e) {
+        result = { stage: 'error', why: e.message, gate: true }
+      }
+      return { number: i.number, ...result, updated: i.updated_at }
+    })
+    .filter((row) => row.stage !== 'done')
+    .sort((a, b) => rank(a) - rank(b) || a.updated.localeCompare(b.updated))
 }
 
 // The open Issues among a row's blockers (#307): a blocker's Issue closes when its PR merges.
@@ -110,8 +128,7 @@ function decide(argv) {
     }
     return specs.get(n)
   }
-  const rows = statusLines({ issues: wanted, prs: [], stageFor: (i) => stageOfIssue(i.number, i, ctx), limit: Infinity })
-    .filter((r) => r.kind === 'issue')
+  const rows = stageRows(wanted, (i) => stageOfIssue(i.number, i, ctx))
     .map((r) => {
       const pr = findPr(r.number, ctx.prs, ctx.defaultBranch)
       const ui = r.stage === 'implement' ? uiState(specOfIssue(r.number).body) : 'none'

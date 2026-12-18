@@ -1,11 +1,8 @@
----
-name: ui-placement
-description: Choose where a change to what a person sees goes, before it is built: read the real screen, find the components to reuse, show at least two placement options, and return the chosen one. Use when an Issue changes visible UI, or when grilling reaches a question about how something looks.
----
+# UI placement
 
-Choose where a visible change goes before `implement` builds it, and hand the choice to the spec. `grilling` calls this skill when the person says an Issue changes what a person sees, or when a question is about how something looks. It also runs on its own with an Issue number.
+Choose where a visible change goes before `implement` builds it, and hand the choice to the spec. `grilling` reads this file when the person says an Issue changes what a person sees, and follows it again for a later question about how something looks. It also runs only this part for an Issue whose spec has `UI: yes` and no `Placement:` line.
 
-This skill is not a stage. The Issue still goes from triage to merge in the same order; this is how `grilling` settles the one decision a screen needs.
+This is not a stage. The Issue still goes from triage to merge in the same order; this is how `grilling` settles the one decision a screen needs.
 
 Before the first GitHub call, read `${CLAUDE_PLUGIN_ROOT}/reference/core.md` with the Read tool.
 
@@ -44,4 +41,4 @@ When the person has chosen, give back three things for the spec:
 - A decision for **Decisions** that names the host and widths from step 1, the chosen option and the components to reuse from step 2, with the reason: `D<n>. <placement>: <reason>, reusing <components>`.
 - Nothing else. The spec holds the choice; `implement` reads the reuse list from it.
 
-When `grilling` called this skill, it calls `mockup` next. Hand it what step 1 read: the host, the widths, today's layout and any screenshot the person gave, so a mockup of an existing screen changes only the placed part.
+Next, `grilling` follows `${CLAUDE_PLUGIN_ROOT}/reference/mockup.md`. Keep for it what step 1 read: the host, the widths, today's layout and any screenshot the person gave, so a mockup of an existing screen changes only the placed part.

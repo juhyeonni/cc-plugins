@@ -19,7 +19,7 @@ Read the spec: the comment whose id is `issue.spec` in the trust command's outpu
 
 - No priority label on the Issue: `skipped:triage`.
 - No spec: `skipped:spec`. Say that `verify` will then judge against the Issue body.
-- The spec has the line `UI: yes` and no `Placement:` line: `skipped:ui-placement`. Say that the placement was not chosen against the real screen, and that `/macro-loop:ui-placement` chooses it.
+- The spec has the line `UI: yes` and no `Placement:` line: `skipped:ui-placement`. Say that the placement was not chosen against the real screen, and that `/macro-loop:grilling` chooses it.
 
 Warn about all of them in one message and ask once.
 

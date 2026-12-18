@@ -4,7 +4,7 @@ How `goal` carries one ordinary Issue forward: find its next stage, run it, find
 
 Before the first GitHub call, read `core.md`, as `goal` says. Follow **Untrusted text** in it.
 
-Never pick an Issue yourself: `status` shows which Issues need attention.
+Never pick an Issue yourself.
 
 ## Each round
 

@@ -4,7 +4,7 @@
 //
 //   node outcomes.mjs [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--last N] [--table]
 //
-// Run it in the repo's checkout, like status.mjs. It reads only. It prints one JSON line; every
+// Run it in the repo's checkout, like stage.mjs. It reads only. It prints one JSON line; every
 // share is `{count, of}`, or `cannot tell` when it has no signal to count (#258). Data it cannot read goes under `cannotTell`, never into a count (#195 D14).
 // --last N reads only the N most recently merged PRs in the window; unmerged ones are not read (#282).
 // --table adds `table`, one row per PR read, with `cannot tell` for a value it cannot read (#214).

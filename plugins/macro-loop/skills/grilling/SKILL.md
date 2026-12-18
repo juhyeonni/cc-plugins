@@ -1,6 +1,6 @@
 ---
 name: grilling
-description: "Interview the person in rounds of numbered questions, each with a recommended answer, until every decision in a plan is settled; researchable questions go to macro-loop:research. Its decisions feed macro-loop's spec. Use when the user wants a plan, decision or Issue stress-tested, or uses any 'grill' trigger phrases."
+description: "Interview the person in rounds of numbered questions, each with a recommended answer, until every decision in a plan is settled; researchable questions go to macro-loop:research. For a change to what a person sees, it also settles the placement and the mockups. Its decisions feed macro-loop's spec. Use when the user wants a plan, decision or Issue stress-tested, uses any 'grill' trigger phrases, or asks for mockups of an Issue, or when an Issue's spec has UI: yes and no Placement: line."
 ---
 
 Interview the user relentlessly until you reach a shared understanding. Map this as a **design tree**: every decision branches into the decisions that hang off it.
@@ -41,11 +41,18 @@ The person can override any of them. Their settled decisions, with their sources
 
 Finding _facts_ is your job, never the user's. When a frontier question needs a fact from the environment (filesystem, tools, etc.), dispatch a sub-agent to find it; don't ask the user for anything you could look up yourself. Don't block on it: a running exploration is an unsettled prerequisite, so only the questions downstream of it wait for the sub-agent to report; ask the rest of the frontier now. The _decisions_ are the user's: put each to them and wait.
 
-At the start, run `node ${CLAUDE_PLUGIN_ROOT}/scripts/trust.mjs` in the checkout and take `config.uiKit` (see **Configuration** in `${CLAUDE_PLUGIN_ROOT}/reference/workflow.md`). When it is set, or the plan is about a screen, put one question in the first round: does this change what a person sees on a screen? On yes, call the Skill tool for `macro-loop:ui-placement` to settle the placement. Its result goes into the spec as the `UI: yes` and `Placement:` lines. When `uiKit` is `null` and nothing in the plan is about a screen, ask nothing.
+At the start, run `node ${CLAUDE_PLUGIN_ROOT}/scripts/trust.mjs` in the checkout and take `config.uiKit` (see **Configuration** in `${CLAUDE_PLUGIN_ROOT}/reference/workflow.md`). When it is set, or the plan is about a screen, put one question in the first round: does this change what a person sees on a screen? On yes, read `${CLAUDE_PLUGIN_ROOT}/reference/ui-placement.md` with the Read tool and follow it to settle the placement. Its result goes into the spec as the `UI: yes` and `Placement:` lines. When `uiKit` is `null` and nothing in the plan is about a screen, ask nothing. Read `ui-placement.md` and `mockup.md` only for a visible change: after that yes, or in a run of only this part (below).
 
-On yes, the next round also asks the design questions: the screen's purpose, who uses it, the mood it should have, and which reference apps it should look like. The reference apps are researchable: `macro-loop:research` finds candidates that fit the purpose and mood, and the person picks among them. Then call the Skill tool for `macro-loop:mockup` with the Issue number and these answers; its `Mockup:` line goes into the spec right after `Placement:`.
+On yes, the next round also asks the design questions: the screen's purpose, who uses it, the mood it should have, and which reference apps it should look like. The reference apps are researchable: `macro-loop:research` finds candidates that fit the purpose and mood, and the person picks among them. Then read `${CLAUDE_PLUGIN_ROOT}/reference/mockup.md` with the Read tool and follow it with the Issue number and these answers; its `Mockup:` line goes into the spec right after `Placement:`.
 
-A question about how something looks (placement, density, color, a rendered state) is hard to answer from words, so show the options instead of describing them: call the Skill tool for `macro-loop:ui-placement`. It reads the real screen first, shows the options as ASCII wireframes or on a comparison page built from the repo's UI kit, and gives back the chosen option.
+A question about how something looks (placement, density, color, a rendered state) is hard to answer from words, so after that yes, show the options instead of describing them, as `ui-placement.md` says: the real screen first, then ASCII wireframes or a comparison page built from the repo's UI kit. If such a question comes up before the person was asked whether the change is visible, ask that first.
+
+**Only this part.** Skip the rest of the interview, and the question whether the change is visible, in two cases. Run `trust.mjs` with `--issue <n>` and read the spec, the comment whose id is `issue.spec`, when there is one.
+
+- **The spec has `UI: yes` and no `Placement:` line:** settle the placement, the design questions and the mockups as above.
+- **A person asks for mockups of an Issue:** the same, leaving out what the spec or the conversation already settled.
+
+When the Issue has a spec, hand the new lines and the placement decision to `macro-loop:spec`, which edits it in place; `mockup.md` saves the `Mockup:` line itself.
 
 The session is done when the frontier is empty: every branch of the design tree visited, nothing left silently assumed. Do not act on it until the user confirms you have reached a shared understanding.
 
@@ -53,6 +60,6 @@ When research ran in the session, ask once at the end whether to leave the findi
 
 While grilling, the working tree is read-only, and code that must run goes to a sub-agent in a worktree: follow **Working tree before implement** in `${CLAUDE_PLUGIN_ROOT}/reference/workflow.md`.
 
-When the arguments carry `Unattended: #<t>`, no one can answer: ask nothing, run no round and wait for no confirmation. Settle each researchable question by research, take its recommendation where research only narrows it, and write each as a decision with its reason and source; offer no findings for posting. A question that is the person's, a `ui-placement` choice or a mockup pick included, goes on tracking Issue `<t>` as a queue item (**Question queue** in `github.md`), which holds this child; keep working the rest of the tree.
+When the arguments carry `Unattended: #<t>`, no one can answer: ask nothing, run no round and wait for no confirmation. Settle each researchable question by research, take its recommendation where research only narrows it, and write each as a decision with its reason and source; offer no findings for posting. A question that is the person's, a placement choice or a mockup pick included, goes on tracking Issue `<t>` as a queue item (**Question queue** in `github.md`), which holds this child; keep working the rest of the tree.
 
 Read GitHub as **GitHub** in `${CLAUDE_PLUGIN_ROOT}/reference/core.md` says.

@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { loadSet } from './budget.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
-const { candidates, specCommands, uiState, report } = await import(pathToFileURL(join(ROOT, 'plugins/macro-loop/scripts/execute.mjs')).href)
+const { candidates, specCommands, stageRows, uiState, report } = await import(pathToFileURL(join(ROOT, 'plugins/macro-loop/scripts/execute.mjs')).href)
 
 const row = (number, stage, over = {}) => ({ number, stage, why: `why ${number}`, prAuthor: null, ...over })
 const TRUSTED = ['juhyeonni']
@@ -55,6 +55,30 @@ test('AC2: given numbers keep their order, and a given non-candidate is reported
   ])
 })
 
+const DAY = (d) => `2026-10-0${d}T00:00:00Z`
+const staged = (table) => stageRows(
+  Object.entries(table).map(([n, [day]]) => ({ number: Number(n), updated_at: DAY(day) })),
+  (i) => {
+    const [, stage, gate = false] = table[i.number]
+    if (stage instanceof Error) throw stage
+    return { stage, why: `why ${i.number}`, gate }
+  },
+)
+
+test('stageRows: one row per Issue with its stage; a done Issue is left out', () => {
+  assert.deepEqual(staged({ 1: [2, 'implement'], 2: [1, 'done'] }), [{ number: 1, stage: 'implement', why: 'why 1', gate: false, updated: DAY(2) }])
+})
+
+test('stageRows: resumable, then gate true, then the rest; least recently updated first inside a group', () => {
+  const rows = staged({ 1: [5, 'resumable', true], 2: [1, 'implement'], 3: [4, 'merge', true], 4: [3, 'grilling', true], 5: [2, 'verify'] })
+  assert.deepEqual(rows.map((r) => r.number), [1, 4, 3, 2, 5])
+})
+
+test('stageRows: one Issue failing is an error row and does not hide the others', () => {
+  const rows = staged({ 1: [1, new Error('boom')], 2: [2, 'implement'] })
+  assert.deepEqual(rows.map((r) => [r.number, r.stage, r.why]), [[1, 'error', 'boom'], [2, 'implement', 'why 2']])
+})
+
 test('specCommands: lists the check: cmd commands of a spec, in order', () => {
   const body = [
     '- [ ] AC1. a · check: test',
@@ -75,7 +99,7 @@ test('#115 AC1: a spec body is a UI Issue with no placement, a placed one, or no
   assert.equal(uiState(undefined), 'none')
 })
 
-test('#115 AC2: a UI Issue with no placement is left out with its reason; a placed or non-UI Issue runs', () => {
+test('#115 AC2, #408 AC5: a UI Issue with no placement is left out with its reason; a placed or non-UI Issue runs', () => {
   const rows = [
     row(1, 'implement', { ui: 'missing' }),
     row(2, 'implement', { ui: 'placed' }),
@@ -89,7 +113,7 @@ test('#115 AC2: a UI Issue with no placement is left out with its reason; a plac
   assert.equal(left[0].number, 1)
   assert.equal(left[0].stage, 'implement')
   assert.match(left[0].reason, /Placement:/)
-  assert.match(left[0].reason, /\/macro-loop:ui-placement/)
+  assert.match(left[0].reason, /\/macro-loop:grilling/)
 })
 
 test('#307 AC1: an Issue with an open blocker is left out naming each one, whatever its stage; one whose blockers are all closed runs', () => {

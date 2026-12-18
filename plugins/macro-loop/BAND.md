@@ -1,13 +1,13 @@
 # The band
 
-A band above the Claude Code prompt while `triage`, `grilling`, `research`, `ui-placement`, `spec`, `implement`, `open-pr`, `verify` and `goal` work on Issues: one row per Issue this session touched, saying how far along it is, whose turn it is, and what you do next, so you can look away during a long run. Each row links its Issue and the GitHub documents the session saw: spec, PR and verdict (see [Links](#links)).
+A band above the Claude Code prompt while `triage`, `grilling`, `research`, `spec`, `implement`, `open-pr`, `verify` and `goal` work on Issues: one row per Issue this session touched, saying how far along it is, whose turn it is, and what you do next, so you can look away during a long run. Each row links its Issue and the GitHub documents the session saw: spec, PR and verdict (see [Links](#links)).
 
 It only observes: no GitHub calls (one local `git remote get-url origin` per session, for the links), it changes nothing in macro-loop's skills.
 
 ## Requirements
 
 - Claude Code 2.1.287 or later (mods).
-- The band is drawn in the terminal and the desktop app only. In VS Code, mobile, `-p` and the SDK nothing is drawn; use `/macro-loop:status` there.
+- The band is drawn in the terminal and the desktop app only. In VS Code, mobile, `-p` and the SDK nothing is drawn.
 
 ## Install
 
@@ -38,7 +38,7 @@ A child the goal holds for a decision reads `held` and `answer queue` on the gri
 
 When `goal` runs ready Issues in its workflow, each Issue it carries gets a row: `▶`, the stage `running` and the track at the stage the run starts it from, from the `execute.mjs` output on. The row stays `▶` while the workflow runs in the background, whether or not Claude is working, until the band sees that Issue's result: its `trust.mjs --pr` check, its stage check, or `execute.mjs --report`. The band does not see which stage inside the workflow an Issue has reached. The Issues the run leaves out get no row.
 
-Each row is one Issue, in fixed columns: symbol, Issue number, progress track and stage, what you do, verify round, elapsed time, then one column per document: spec, PR, verdict. A column keeps its place on every row, so a time or an action that changes length moves nothing after it. The Issue being worked on comes first, then the others in the order they stopped, oldest first. Past four Issues the band shows four rows and `+N more · /macro-loop:status`. A done Issue leaves at the next turn.
+Each row is one Issue, in fixed columns: symbol, Issue number, progress track and stage, what you do, verify round, elapsed time, then one column per document: spec, PR, verdict. A column keeps its place on every row, so a time or an action that changes length moves nothing after it. The Issue being worked on comes first, then the others in the order they stopped, oldest first. Past four Issues the band shows four rows and `+N more`. A done Issue leaves at the next turn.
 
 | Symbol | Meaning |
 |---|---|
@@ -50,7 +50,7 @@ Each row is one Issue, in fixed columns: symbol, Issue number, progress track an
 
 The symbol, the track and the action are drawn in the row's color; the stage, round and time are dim. Color only repeats the symbol.
 
-**Track.** Six cells: triage, grilling (with research, ui-placement and spec), implement, open-pr, verify, merge. `●` passed, `◐` where the Issue is, `○` still ahead. `wait` and `resumable` sit on triage; a NEEDS-FIX verdict sends the Issue back to implement; `stop` and a failed stage check keep the last position seen.
+**Track.** Six cells: triage, grilling (with research and spec), implement, open-pr, verify, merge. `●` passed, `◐` where the Issue is, `○` still ahead. `wait` and `resumable` sit on triage; a NEEDS-FIX verdict sends the Issue back to implement; `stop` and a failed stage check keep the last position seen.
 
 | State | Stage | What you do |
 |---|---|---|
@@ -60,11 +60,11 @@ The symbol, the track and the action are drawn in the row's color; the stage, ro
 | Interview waiting on you | `grilling` | `answer Qs` |
 | Child held under a goal: a decision is needed | `held` | `answer queue` |
 | PASS, merge is yours | `merge` | `merge the PR` |
-| `stop` | last stage seen | `decide: NEEDS-FIX 3×` (or another short reason) |
+| `stop` | last stage seen | `decide: NEEDS-FIX 3×` (or another short reason; `decide: read the Issue` when none is known) |
 | A skill asked a question, the turn ended | the skill's stage | `answer above` |
 | `resumable` | `triage` | `read reply` |
 | `wait` (◇) | `triage` | `(requester)` |
-| `stage.mjs` failed (?) | last stage seen | `run /macro-loop:status` |
+| `stage.mjs` failed (?) | last stage seen | `stage check failed` |
 | `done` (✓) | `merge` | (nothing) |
 
 - Elapsed time is whole minutes, then hours (`14m`, `1h5m`, `2h`), redrawn every minute: how long Claude has worked, or how long the row has waited on someone.
@@ -92,7 +92,7 @@ Whole columns drop, never parts of one row, so the rows stay lined up: the round
 
 - State lives in memory: it is cleared on `/clear`, `--resume` and a plugin reload. A resumed `goal` refills it at its next stage check.
 - Subagent activity is ignored.
-- One session's band knows only that session's Issues. To see every open Issue, run `/macro-loop:status`.
+- One session's band knows only that session's Issues.
 - While a permission dialog is up, the terminal does not draw the band; the dialog is the signal.
 - Opening a link depends on the terminal. In the Windows fullscreen CLI, Alt+click opens it once (Ctrl+click opens it twice: the fullscreen UI and the terminal both handle it). In herdr on macOS, Ctrl+click opens it; Shift+Cmd+click leaves it to the terminal's own link handling. Elsewhere, click the way your terminal opens OSC 8 links (often Ctrl+click or Cmd+click).
 - Where Claude Code does not detect OSC 8 support (the Windows fullscreen CLI and Ghostty with herdr among them), it draws a link as its label and the full URL; the band clips each cell to one line, so only the label shows and it cannot be clicked. Set `"FORCE_HYPERLINK": "1"` in the `env` block of `~/.claude/settings.json` to make the labels clickable.

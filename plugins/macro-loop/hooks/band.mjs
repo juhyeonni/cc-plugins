@@ -19,11 +19,11 @@
 // A Run a `goal` run's workflow carries (#239) has `carried: true`: it shows as worked on, whoever's
 // turn it is, until the band sees its result.
 
-export const SKILLS = ['triage', 'grilling', 'research', 'ui-placement', 'spec', 'implement', 'open-pr', 'verify', 'goal']
+export const SKILLS = ['triage', 'grilling', 'research', 'spec', 'implement', 'open-pr', 'verify', 'goal']
 export const STAGES = ['triage', 'grilling', 'implement', 'open-pr', 'verify', 'resumable', 'wait', 'merge', 'stop', 'done', 'goal']
 // D16: the track's six cells, and the cell each stage or skill sits on.
 export const TRACK = ['triage', 'grilling', 'implement', 'open-pr', 'verify', 'merge']
-const POS = { triage: 0, wait: 0, resumable: 0, grilling: 1, research: 1, 'ui-placement': 1, spec: 1, implement: 2, 'open-pr': 3, verify: 4, merge: 5 }
+const POS = { triage: 0, wait: 0, resumable: 0, grilling: 1, research: 1, spec: 1, implement: 2, 'open-pr': 3, verify: 4, merge: 5 }
 // D15: one column per GitHub document a row can link; the Issue itself is the row's number.
 export const LINK_COLUMNS = ['spec', 'pr', 'verdict']
 // D17: the columns in order, and the order whole columns drop in when the band is narrow.
@@ -84,7 +84,7 @@ const shortReason = (why) => {
   if (n) return `NEEDS-FIX ${n[1]}×`
   if (/^more than one state label/.test(w)) return 'state labels conflict'
   if (/^no rule fits/.test(w)) return 'no rule fits'
-  return 'see /macro-loop:status'
+  return 'read the Issue'
 }
 
 // An Issue keeps its row until it is done (D3, D10); a failed check is the current row's alone.
@@ -343,7 +343,7 @@ const personRow = (run) => {
 function rowOf(run, { isWorking, now, base, hasGoal }, isCur) {
   const issue = posInt(run.issue) ? run.issue : null
   let row
-  if (run.failed) row = { tone: 'unknown', stage: stageAt(run, ''), action: 'run /macro-loop:status' }
+  if (run.failed) row = { tone: 'unknown', stage: stageAt(run, ''), action: 'stage check failed' }
   else if (run.done) row = { tone: 'done', stage: 'merge' }
   else if (run.carried) row = { tone: 'run', stage: 'running', time: since(run, now, false) }
   else if (isCur && run.running && isWorking) {
@@ -456,7 +456,7 @@ export function layout(rs, columns) {
           return cell
         }),
       })),
-      more: more > 0 ? `+${more} more · /macro-loop:status` : null,
+      more: more > 0 ? `+${more} more` : null,
     }
   } catch {
     return null
