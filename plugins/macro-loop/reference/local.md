@@ -101,18 +101,27 @@ Otherwise go back to step 4, or stop and say what is in the way.
 
 ## 6. Draft PR
 
-Do what the approval named. **Commits:** set `Stage: done` and go to step 7. **Body:** write the PR's text as below and show it, push nothing, set `Stage: done`, and say the person opens it.
+When the approval named commits only, set `Stage: done` and go to step 7.
 
-Open one PR. Past about 400 changed lines, or when a part must ship or be reverted alone, propose a split before pushing.
-
-Push, then write the body and open the draft by steps 4 and 5 of `${CLAUDE_PLUGIN_ROOT}/skills/open-pr/SKILL.md`, with these differences:
+Otherwise read `${CLAUDE_PLUGIN_ROOT}/skills/open-pr/SKILL.md` with the Read tool, and write the body with every section of the template in its step 4, into `<record's name>.pr.md` beside the record. These differences apply:
 
 - the repo's own PR template wins over that one;
 - a `Closes #<n>` line only for an Issue the person named;
-- nothing about the record or the spec, which a reviewer cannot see: no link, no `AC1` or `D1`, no `(not in spec)`, and no word that they exist;
+- nothing about the record or the spec, which a reviewer cannot see;
 - each `manual` criterion goes under **Review focus**.
 
-Set `Stage: merge` and the `PR:` line. Never merge and never mark the draft ready.
+Then run this on the file, and rewrite each line it prints that speaks of the record or the spec, until none does:
+
+```text
+grep -nE "[Nn]ot in (the )?spec|[Ll]ocal record|\.macro-loop|\b(AC|D)[0-9]+\b" <file>
+```
+
+Last, by what the approval named:
+
+- **The PR's text only:** show the whole file in a code block. Push nothing, set `Stage: done`, and say the person opens it.
+- **A push and one draft PR:** push, and open the draft with that file by step 5 of `open-pr`. Past about 400 changed lines, or when a part must ship or be reverted alone, propose a split before pushing. Set `Stage: merge` and the `PR:` line.
+
+Never merge and never mark the draft ready.
 
 ## 7. Report
 
