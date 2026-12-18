@@ -20,6 +20,13 @@ const GH_API = /\bgh\s+api\b/
 const POST = /(?:-X\s*|--method[=\s]+)POST\b/
 const PULLS = /repos\/\S+?\/pulls(?=["'\s]|$)/
 const PR_URL = /\/pull\/(\d+)/
+// The new PR's head branch, `<owner>:` left off; `implement` names it <n>-<slug> (#417).
+const HEAD = /\s(?:-f|-F|--raw-field|--field)[\s=]*["']?head=["']?(?:[\w-]+:)?([^\s"']*)/g
+const PUT = /(?:-X\s*|--method[=\s]+)PUT\b/
+const MERGE = /repos\/\S+?\/pulls\/(\d+)\/merge(?=["'\s]|$)/g
+// What a merge prints, whole or through --jq, and what gh prints for a refused call.
+const MERGED = /"merged":\s*true|^true\b|successfully merged/m
+const HTTP_ERROR = /\(HTTP \d{3}\)/
 // trust.mjs prints these keys under `issue` only for a goal's tracking Issue (#218, #220).
 const TRACKING = ['queue', 'queueWarnings', 'records', 'recordWarnings', 'summary']
 const DELETE = /(?:-X\s*|--method[=\s]+)DELETE\b/
@@ -93,8 +100,8 @@ function lastJson(out, ok) {
 
 const num = (v) => (Number.isInteger(v) && v > 0 ? v : null)
 
-// The band events one main-loop Bash call gives: a stage check, a trust check, a PR created,
-// the Issues a run carries and its report (#239).
+// The band events one main-loop Bash call gives: a stage check, a trust check, a PR created
+// or merged, the Issues a run carries and its report (#239).
 export function bashEvents(command, r, at) {
   const cmd = String(command ?? '')
   const out = typeof r.result?.stdout === 'string' ? r.result.stdout : (r.text ?? '')
@@ -135,7 +142,13 @@ export function bashEvents(command, r, at) {
     const text = String(out).trim()
     const m = text.match(PR_URL)
     const pr = m ? Number(m[1]) : /^\d+$/.test(text) ? Number(text) : null
-    if (num(pr) !== null) evs.push({ type: 'pr', pr, at })
+    // A command with several heads does not say which one the number is for.
+    const heads = [...cmd.matchAll(HEAD)]
+    const issue = heads.length === 1 ? num(Number(/^(\d+)-/.exec(heads[0][1])?.[1])) : null
+    if (num(pr) !== null) evs.push({ type: 'pr', pr, issue, at })
+  }
+  if (!r.isError && GH_API.test(cmd) && PUT.test(cmd) && MERGED.test(out) && !HTTP_ERROR.test(`${out}\n${r.result?.stderr ?? ''}`)) {
+    for (const m of cmd.matchAll(MERGE)) evs.push({ type: 'merged', pr: Number(m[1]), at })
   }
   const label = !r.isError && GH_API.test(cmd) && cmd.match(LABELS)
   if (label) {

@@ -36,9 +36,9 @@ The goal's track is a bar of one cell per child: `■` for each child done, `□
 
 A child the goal holds for a decision reads `held` and `answer queue` on the grilling cell: you answer it in the goal's question round, not in an interview. It is held when its stage check says a decision is needed, or when the session adds the `needs-decision` label to it (the name macro-loop's config gives); its next other stage check, or removing the label, clears it. Without a goal, the same Issue reads `grilling  answer Qs`.
 
-When `goal` runs ready Issues in its workflow, each Issue it carries gets a row: `▶`, the stage `running` and the track at the stage the run starts it from, from the `execute.mjs` output on. The row stays `▶` while the workflow runs in the background, whether or not Claude is working, until the band sees that Issue's result: its `trust.mjs --pr` check, its stage check, or `execute.mjs --report`. The band does not see which stage inside the workflow an Issue has reached. The Issues the run leaves out get no row.
+When `goal` runs ready Issues in its workflow, each Issue it carries gets a row: `▶`, the stage `running` and the track at the stage the run starts it from, from the `execute.mjs` output on. The row stays `▶` while the workflow runs in the background, whether or not Claude is working, until the band sees that Issue's result: its `trust.mjs --pr` check, its stage check, or `execute.mjs --report`. After the `trust.mjs --pr` check the row reads `verify` and `read report`, until its next stage check. The band does not see which stage inside the workflow an Issue has reached. The Issues the run leaves out get no row.
 
-Each row is one Issue, in fixed columns: symbol, Issue number, progress track and stage, what you do, verify round, elapsed time, then one column per document: spec, PR, verdict. A column keeps its place on every row, so a time or an action that changes length moves nothing after it. The Issue being worked on comes first, then the others in the order they stopped, oldest first. Past four Issues the band shows four rows and `+N more`. A done Issue leaves at the next turn.
+Each row is one Issue, in fixed columns: symbol, Issue number, progress track and stage, what you do, verify round, elapsed time, then one column per document: spec, PR, verdict. A column keeps its place on every row, so a time or an action that changes length moves nothing after it. The Issue being worked on comes first, then the others in the order they stopped, oldest first. Past four Issues the band shows four rows and `+N more`. A done Issue leaves at the next turn. A merge the session makes with `gh api` marks the PR's row done; one made elsewhere shows at the next stage check. A row whose stage check failed stays, with what was seen before, until a check succeeds; for an Issue the session never read, it leaves with the next Issue.
 
 | Symbol | Meaning |
 |---|---|
@@ -80,7 +80,7 @@ Each row's Issue number opens the Issue. At the band's right edge come the Issue
 | `[PR#<p>]` | the pull request |
 | `[Verdict]` | the PR's last verify verdict |
 
-- A document shows only once the session saw its id: the spec, the PR's last verdict and its result come from macro-loop's `trust.mjs` output, the PR also from `open-pr` creating it. A cell not seen stays empty; the others stay.
+- A document shows only once the session saw its id: the spec, the PR's last verdict and its result come from macro-loop's `trust.mjs` output, the PR also from `open-pr` creating it, on the row of the Issue its head branch names (`<n>-<slug>`). A PR whose branch names no Issue with a row changes no row. A cell not seen stays empty; the others stay.
 - Owner and repo come from `git remote get-url origin`, read once per session (`https://github.com/o/r.git`, `git@github.com:o/r.git` and `ssh://git@github.com/o/r`). With no GitHub remote the band shows no documents and the Issue number is plain text.
 - The labels read as plain text where a terminal cannot click. The terminal draws each as an OSC 8 hyperlink, the desktop app as an anchor.
 

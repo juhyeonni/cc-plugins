@@ -117,7 +117,7 @@ test('AC8: open-pr or verify after implement moves the ▶ row with no stage.mjs
   assert.deepEqual(pick(working(s, 2 + 5 * MIN)), { tone: 'run', stage: 'implement', action: undefined, track: '●●◐○○○', round: '', time: '5m' })
   s = reduce(s, skill('open-pr', 10 * MIN))
   assert.deepEqual([working(s, 11 * MIN).stage, working(s, 11 * MIN).track, working(s, 11 * MIN).time], ['open-pr', '●●●◐○○', '1m'])
-  s = reduce(s, { type: 'pr', pr: 109, at: 11 * MIN })
+  s = reduce(s, { type: 'pr', pr: 109, issue: 12, at: 11 * MIN })
   s = reduce(s, skill('verify', 12 * MIN))
   assert.deepEqual([working(s, 12 * MIN).stage, working(s, 12 * MIN).track], ['verify', '●●●●◐○'])
   assert.equal(s.cur.pr, 109)
@@ -395,7 +395,7 @@ test('AC20: an id not observed leaves its document out and the others stay', () 
   assert.deepEqual(labels(reduce(kept, trustFull({ issue: 12, spec: null }, 5)), { isWorking: true }), ['[PR#109]'])
   // A new PR drops the old PR's verdict.
   const moved = run([skill('goal', 0), stage(12, 'implement', 1), skill('implement', 2),
-    trustFull({ pr: 109, issue: 12, verdict: VERDICT, verdictResult: 'NEEDS-FIX' }, 3), { type: 'pr', pr: 110, at: 4 }])
+    trustFull({ pr: 109, issue: 12, verdict: VERDICT, verdictResult: 'NEEDS-FIX' }, 3), { type: 'pr', pr: 110, issue: 12, at: 4 }])
   assert.equal(moved.cur.pr, 110)
   assert.deepEqual(labels(moved, { isWorking: true }), ['[PR#110]'])
   // Garbage ids are not observed.
@@ -646,4 +646,105 @@ test('#409 AC11: goal with an ordinary Issue shows that Issue and no goal row; a
 test('#409 D8: an Issue goal takes up after another one gets a row of its own, with no skill of the other', () => {
   const s = run([skill('verify', 0), stage(7, 'verify', 1), skill('goal', 2), stage(12, 'implement', 3)])
   assert.deepEqual(rows(s, { now: MIN, isWorking: true }).map((r) => [r.issue, r.tone, r.stage]), [[12, 'run', 'implement'], [7, 'you', 'verify']])
+})
+
+// #417: what a PR created, a failed check, a run's result and a merge do to the rows, from the
+// commands the session runs (the glue) to the rows drawn.
+const { bashEvents } = await import(pathToFileURL(join(ROOT, 'plugins/macro-loop/hooks/mod.mjs')).href)
+const ran = (command, stdout = '', more = {}) => bashEvents(command, { result: { stdout, stderr: '', ...more } }, 5)
+const create = (head, pr = 414) => ran(`gh api -X POST repos/{owner}/{repo}/pulls -f title='x' ${head} -f base='main' -F draft=true -F body=@/tmp/b.md --jq '.html_url'`, `https://github.com/o/r/pull/${pr}\n`)
+const merge = (pr, stdout = '{"sha":"abc","merged":true,"message":"Pull Request successfully merged"}', more) =>
+  ran(`gh api -X PUT repos/{owner}/{repo}/pulls/${pr}/merge -f merge_method=merge`, stdout, more)
+const docs = (s, issue) => {
+  const r = rows(s, { now: 10, repo: REPO }).find((x) => x.issue === issue)
+  return r && [r.links.spec?.label, r.links.pr?.label, r.links.verdict?.label]
+}
+const rowFor = (s, issue, o = {}) => rows(s, { now: 10, ...o })?.find((r) => r.issue === issue)
+// #13 waits, #12 is current; both have a PR and a verdict.
+const two = () => run([skill('goal', 0), stage(13, 'verify', 1), trustFull({ pr: 113, round: 1, issue: 13, spec: 513, verdict: 713 }, 1),
+  stage(12, 'verify', 2), trustFull({ pr: 112, round: 2, issue: 12, spec: 512, verdict: 712 }, 2)])
+
+test('#417 AC1: a PR created goes on the row of the Issue its head branch names', () => {
+  const s = run(create("-f head='13-add-clamp'"), two())
+  assert.deepEqual(docs(s, 13), ['[Spec]', '[PR#414]', undefined])
+  assert.deepEqual(docs(s, 12), ['[Spec]', '[PR#112]', '[Verdict]'])
+})
+
+test('#417 AC2: a PR whose head names no Issue with a row changes no row', () => {
+  for (const head of ["-f head='release/1.2.0'", '-f head="$BRANCH"', "-f head='99-other'", '', "-f head='12-a' -f head='13-b'"]) {
+    const s = two()
+    assert.equal(run(create(head), s), s, head)
+  }
+})
+
+test('#417 AC3: a PR whose head names the current Issue goes on its row', () => {
+  for (const head of ["-f head='12-fix'", "-f head='owner:12-fix'", '-f head=12-fix', '-f "head=12-fix"', "--raw-field 'head=12-fix'"])
+    assert.deepEqual(docs(run(create(head), two()), 12), ['[Spec]', '[PR#414]', undefined], head)
+})
+
+test('#417 AC4, AC5: a row whose check failed stays with what was seen until a check succeeds', () => {
+  for (const pre of [[], [skill('verify', 3)]]) {
+    const before = run([stage(12, 'merge', 2), ...pre], two())
+    const { track: t } = rowFor(before, 12)
+    const keeps = (s) => {
+      const r = rowFor(s, 12)
+      assert.deepEqual([r.tone, r.action, r.track, r.round], ['unknown', 'stage check failed', t, 'r2'])
+      assert.deepEqual(docs(s, 12), ['[Spec]', '[PR#112]', '[Verdict]'])
+    }
+    let s = run([failed(12, 3), stage(13, 'implement', 4)], before)
+    keeps(s)
+    s = reduce(s, failed(12, 5))
+    keeps(s)
+    // Reading its documents is no stage check.
+    keeps(run([stage(13, 'implement', 6), trustFull({ pr: 112, round: 2, issue: 12, spec: 512, verdict: 712 }, 7)], s))
+    s = run([stage(12, 'merge', 8), turnEnd(9)], s)
+    assert.deepEqual([rowFor(s, 12).action, rowFor(s, 12).round], ['merge the PR', 'r2'])
+    assert.deepEqual(docs(s, 12), ['[Spec]', '[PR#112]', '[Verdict]'])
+  }
+})
+
+test('#417 AC6: a failed check of an Issue never read leaves with the next Issue', () => {
+  for (const pre of [[], [skill('verify', 0)]]) {
+    const s = run([...pre, stage(13, 'verify', 1), failed(999, 2)])
+    assert.equal(rowFor(s, 999).tone, 'unknown')
+    assert.equal(rowFor(reduce(s, stage(13, 'verify', 3)), 999), undefined)
+  }
+})
+
+test('#417 AC7: a carried row reads verify once its PR is checked, whatever an earlier verdict says', () => {
+  for (const verdict of [null, 777]) {
+    const r = rowFor(run([trustFull({ pr: 109, round: 2, issue: 12, verdict }, 3)], carried()), 12)
+    assert.deepEqual([r.tone, r.stage, r.action, r.track], ['you', 'verify', 'read report', '●●●●◐○'])
+  }
+})
+
+test('#417 AC8: a carried row with no PR check keeps its start stage after the report', () => {
+  const r = rowFor(reduce(carried(), { type: 'report', at: 3 }), 12)
+  assert.deepEqual([r.stage, r.action, r.track], ['implement', 'read report', '●●◐○○○'])
+})
+
+test('#417 AC9: a successful merge marks the PR\'s row done, and it leaves at the next turn', () => {
+  for (const [issue, pr] of [[12, 112], [13, 113]]) {
+    for (const out of [undefined, 'true\t1c725043\tPull Request successfully merged', 'true']) {
+      const s = run(merge(pr, out), two())
+      assert.equal(rowFor(s, issue).tone, 'done')
+      assert.match(text(s, 10, false).find((l) => l.includes(`#${issue}`)), /^✓/)
+      const other = issue === 12 ? 13 : 12
+      assert.equal(rowFor(s, other).tone, 'you')
+      assert.deepEqual(rows(reduce(s, turnStart(11)), { now: 12 }).map((r) => r.issue), [other])
+      // Its documents read again do not bring the merge back.
+      assert.equal(rowFor(run([trustFull({ pr, round: 2, issue }, 11)], s), issue).tone, 'done')
+    }
+  }
+})
+
+test('#417 AC10: a merge that fails, or of a PR no row holds, changes no row', () => {
+  const refused = '{"message":"Pull Request is not mergeable","status":"405"}gh: Pull Request is not mergeable (HTTP 405)'
+  const s = two()
+  assert.equal(run(merge(999), s), s)
+  assert.equal(run(merge(112, refused), s), s)
+  assert.equal(run(bashEvents('gh api -X PUT repos/o/r/pulls/112/merge', { isError: true, text: refused }, 5), s), s)
+  assert.equal(run(merge(112, 'true', { stderr: 'gh: Not Found (HTTP 404)' }), s), s)
+  // Reading whether a PR is merged merges nothing.
+  assert.equal(run(ran('gh api repos/o/r/pulls/112 --jq .mergeable', 'true'), s), s)
 })
