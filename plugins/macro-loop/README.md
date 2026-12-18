@@ -17,7 +17,6 @@ Any stage can be the entry point. When a stage's input is missing, the skill war
 | Skill | What it does | Leaves behind |
 |---|---|---|
 | `/macro-loop:init` | Optional setup: asks where the records go. Local: a `.macro-loop/` folder git ignores. GitHub: labels, bug and feature Issue templates, `.github/macro-loop.json`, and `.macro-loop/` in `.gitignore` | A folder, or labels and files |
-| `/macro-loop:status` | Shows every open Issue and PR with its stage, what a person does next, and one recommended step | Nothing (read-only) |
 | `/macro-loop:next` | Takes one Issue through the stages in order, calling each skill, and stops where a person has to act | What each stage leaves behind |
 | `/macro-loop:triage` | Proposes a priority, a state and a source for each Issue, and applies them after approval. Given a request in plain words instead of an Issue number, it opens the Issue, already triaged | Labels, and new Issues |
 | `/macro-loop:grilling` | Interviews you until every decision is settled. For a change to what a person sees, it also shows at least two placement options against the real screen, then generates three mockup images per round with the image model in `.github/macro-loop.json` and records the one you pick. Without a provider, a key or a gh with `--attach`, it asks you to upload a mockup instead | Decisions in the conversation; for a visible change, an Issue comment with the mockups, and the `UI: yes`, `Placement:` and `Mockup:` lines for the spec |
@@ -47,7 +46,7 @@ One Issue, from request to merge. Install the plugin first (see [Install](#insta
    - PASS: a security review follows and posts its own comment. It never changes the verdict. To fix a finding before you merge, ask Claude in plain words to fix it on the PR's branch and push, then type `/macro-loop:verify #<PR number>` for the new commit. The security review does not run again by itself: to have the new commit reviewed, type `/macro-loop:verify security` on the PR's branch.
 7. **Merge.** Read the verdict, do the checks it marks as manual, mark the draft "Ready for review", and merge. Claude does not merge. If a manual check fails, do not merge: tell Claude what failed, ask it to fix it on the PR's branch and push, and verify again.
 
-Not sure what to type next? `/macro-loop:status` shows every open Issue and PR, what is waiting on you, and one recommended step. Instead of typing each command, `/macro-loop:next #12` takes the Issue from the stage it is at now, skipping the finished ones, and stops where you have to act.
+Instead of typing each command, `/macro-loop:next #12` takes the Issue from the stage it is at now, skipping the finished ones, and stops where you have to act.
 
 If an Issue is labelled `needs-info`, a triage comment on the Issue asks you questions. Answer in a comment on that Issue. Nothing starts by itself: the maintainer runs `/macro-loop:next #12` or `/macro-loop:triage #12` to pick the answer up.
 
@@ -62,7 +61,15 @@ If an Issue is labelled `needs-info`, a triage comment on the Issue asks you que
 
 The result is **self-checked**, never a PASS. The folder ignores itself, so nothing shows in `git status`; it also has no backup. `/macro-loop:goal` with no argument lists unfinished records.
 
-`/macro-loop:quick` is replaced by this and goes away in the next release.
+## How the verdicts turn out
+
+`scripts/outcomes.mjs` counts what happened after `verify` judged: how many rounds a PASS took, which PRs merged without a current PASS, and how many PASS merges were later reverted or found to have caused a bug. No skill runs it. Run it by hand in your repo's checkout, with the path to this plugin's folder:
+
+```sh
+node <path to macro-loop>/scripts/outcomes.mjs --last 20
+```
+
+It only reads, and prints one JSON line. `missedPass` is the bugs `verify` missed: PASS merges named by an Issue with the `missed-by-verify` label, which `triage` adds. `--last 20` reads the 20 most recently merged PRs; `--since` and `--until <YYYY-MM-DD>` set a period instead, and `--table` adds one row per PR. A value that reads `cannot tell` was not counted; it does not mean zero.
 
 ## Contents
 
@@ -78,6 +85,7 @@ The result is **self-checked**, never a PASS. The folder ignores itself, so noth
 | `scripts/verdict.mjs` | Decides the verdict and writes the comment `verify` and `execute` post, from the verifiers' reports; with `--security`, writes the security review's comment. |
 | `scripts/mockup.mjs` | Generates the three mockup images of one round with the configured provider's image API. |
 | `scripts/execute.mjs` | Picks the Issues `execute` runs and the stage each starts at, and renders its report. |
+| `scripts/outcomes.mjs` | Counts how verify's verdicts turned out. Run by hand: see [How the verdicts turn out](#how-the-verdicts-turn-out). |
 | `workflows/execute-run.js` | The saved workflow `execute` runs: implement, open-pr and verify for each Issue, at its own pace. It posts no verdict. |
 | `hooks/hooks.json` | Holds the verifiers and the security reviewer to their rules with `scripts/verifier-flags.mjs` (Agent calls), `scripts/verifier-repo.mjs` (Agent calls and `execute`'s run: only for a change of the repo the session was started in), `scripts/verifier-worktree.mjs` (Bash calls) and `scripts/verifier-report.mjs` and `scripts/verifier-cleanup.mjs` (a verifier's stop), and sends a Bash call that reads the plugin's own files back to the Read or Glob tool with `scripts/plugin-reads.mjs`; each script's header says what it does. Every other call passes through unchanged. |
 | `hooks/mode.mjs` | The `macro-loop: local` or `macro-loop: GitHub` row under the status line. |

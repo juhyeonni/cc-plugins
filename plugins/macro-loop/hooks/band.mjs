@@ -82,7 +82,7 @@ const shortReason = (why) => {
   if (n) return `NEEDS-FIX ${n[1]}×`
   if (/^more than one state label/.test(w)) return 'state labels conflict'
   if (/^no rule fits/.test(w)) return 'no rule fits'
-  return 'see /macro-loop:status'
+  return 'read the Issue'
 }
 
 // An Issue keeps its row until it is done (D3, D10); a failed check is the current row's alone.
@@ -328,7 +328,7 @@ const personRow = (run) => {
 function rowOf(run, { isWorking, now, base, hasGoal }, isCur) {
   const issue = posInt(run.issue) ? run.issue : null
   let row
-  if (run.failed) row = { tone: 'unknown', stage: stageAt(run, ''), action: 'run /macro-loop:status' }
+  if (run.failed) row = { tone: 'unknown', stage: stageAt(run, ''), action: 'stage check failed' }
   else if (run.done) row = { tone: 'done', stage: 'merge' }
   else if (run.carried) row = { tone: 'run', stage: 'execute', time: since(run, now, false) }
   else if (isCur && run.running && isWorking) {
@@ -441,7 +441,7 @@ export function layout(rs, columns) {
           return cell
         }),
       })),
-      more: more > 0 ? `+${more} more · /macro-loop:status` : null,
+      more: more > 0 ? `+${more} more` : null,
     }
   } catch {
     return null

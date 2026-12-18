@@ -20,13 +20,11 @@ const BUDGETS = {
   'skills/grilling/SKILL.md': 27450,
   'skills/implement/SKILL.md': 13000,
   'skills/init/SKILL.md': 8900,
-  'skills/next/SKILL.md': 9725,
+  'skills/next/SKILL.md': 9675,
   'skills/open-pr/SKILL.md': 14594,
-  'skills/quick/SKILL.md': 8950,
   'skills/research/SKILL.md': 11500,
   'skills/spec/SKILL.md': 20350,
-  'skills/status/SKILL.md': 7420,
-  'skills/triage/SKILL.md': 14584,
+  'skills/triage/SKILL.md': 14530,
   'skills/verify/SKILL.md': 15200,
 }
 

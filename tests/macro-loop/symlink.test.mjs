@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const SCRIPTS = resolve(dirname(fileURLToPath(import.meta.url)), '../../plugins/macro-loop/scripts')
-const GUARDED = ['trust', 'execute', 'outcomes', 'stage', 'status', 'verdict', 'verifier-report']
+const GUARDED = ['trust', 'execute', 'outcomes', 'stage', 'verdict', 'verifier-report']
 
 // A stand-in for `gh` that answers trust.mjs's three calls and fails every other one.
 const STUB = `#!/usr/bin/env node
@@ -47,7 +47,7 @@ test('AC1: trust.mjs through a symlinked scripts directory prints the same JSON 
 for (const name of GUARDED) {
   test(`AC2, AC3: ${name}.mjs fails the same way through a symlink as through its real path`, () => {
     const { linked, run } = setup()
-    const args = name === 'status' || name === 'verifier-report' ? [] : ['--bogus']
+    const args = name === 'verifier-report' ? [] : ['--bogus']
     const input = name === 'verifier-report' ? 'not json' : ''
     const real = run(join(SCRIPTS, `${name}.mjs`), args, input)
     const viaLink = run(join(linked, `${name}.mjs`), args, input)
