@@ -55,7 +55,7 @@ If an Issue is labelled `needs-info`, a triage comment on the Issue asks you que
 
 ## Local records
 
-`/macro-loop:goal <goal>` can keep its records in `.macro-loop/` instead of GitHub Issues. `init`, or the first `goal` run, asks which; your choice is saved for this repo and only for you. Every run says first where its records go, and "local" or "GitHub" in the request overrides it once.
+`/macro-loop:goal <goal>` can keep its records in `.macro-loop/` instead of GitHub Issues. `init`, or the first `goal` run, asks which; your choice is saved for this repo and only for you. In the terminal, a row under the status line, `macro-loop: local` or `macro-loop: GitHub`, always shows where they go; with no choice made there is no row. "Local" or "GitHub" in the request overrides it for one run, and the line follows.
 
 1. It researches what it can and asks, once, only what blocks the work and you alone can decide.
 2. It writes the spec and shows what a yes approves, such as the push and the draft PR. On your yes it sets Claude Code's own `/goal`, so the session goes on by itself until the criteria are met, 20 turns have passed, or it has a question for you. `/goal clear` stops it.
@@ -82,6 +82,7 @@ The result is **self-checked**, never a PASS. The folder ignores itself, so noth
 | `scripts/execute.mjs` | Picks the Issues `execute` runs and the stage each starts at, and renders its report. |
 | `workflows/execute-run.js` | The saved workflow `execute` runs: implement, open-pr and verify for each Issue, at its own pace. It posts no verdict. |
 | `hooks/hooks.json` | Holds the verifiers and the security reviewer to their rules with `scripts/verifier-flags.mjs` (Agent calls), `scripts/verifier-repo.mjs` (Agent calls and `execute`'s run: only for a change of the repo the session was started in), `scripts/verifier-worktree.mjs` (Bash calls) and `scripts/verifier-report.mjs` and `scripts/verifier-cleanup.mjs` (a verifier's stop), and sends a Bash call that reads the plugin's own files back to the Read or Glob tool with `scripts/plugin-reads.mjs`; each script's header says what it does. Every other call passes through unchanged. |
+| `hooks/mode.mjs` | The `macro-loop: local` or `macro-loop: GitHub` row under the status line. |
 | `hooks/goal.mjs` | The `set_goal` tool: sets `/goal` with the condition you approved. |
 | `hooks/mod.mjs`, `hooks/band.mjs` | The [band](BAND.md): a row above the prompt for each Issue the session worked on. It only observes. |
 | `reference/github.md` | GitHub REST calls, markers, and which comments are trusted. |

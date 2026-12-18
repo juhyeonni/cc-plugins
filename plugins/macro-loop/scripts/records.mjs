@@ -3,8 +3,11 @@
 // so what a person is shown and where a record is written cannot differ.
 //
 //   node records.mjs                        prints {"mode": "local"|"github"|null, "source": ..., "dir": ...}
-//   node records.mjs --prepare              makes .macro-loop/ and checks that git ignores it, prints the same
-//   node records.mjs --set local|github     does that and saves the person's choice
+//   node records.mjs --use local|github     for one run: "source" is "run", nothing is saved
+//   node records.mjs --set local|github     saves the person's choice
+//
+// `--use local` and `--set` make .macro-loop/ and check that git ignores it. The mod shows the mode
+// this prints (hooks/mode.mjs), so every run calls it with the mode it uses.
 //
 // The person's own choice, .macro-loop/config.json, wins over the repo's: .github/macro-loop.json on
 // the default branch (ADR-0010), as last fetched. `null` means nobody chose: ask, never guess. It is
@@ -63,15 +66,18 @@ function save(dir, mode) {
 }
 
 try {
-  const { values } = parseArgs({ options: { set: { type: 'string' }, prepare: { type: 'boolean' } } })
-  if (values.set !== undefined && !MODES.includes(values.set)) throw new Error('--set takes local or github')
+  const { values } = parseArgs({ options: { set: { type: 'string' }, use: { type: 'string' } } })
+  for (const flag of ['set', 'use']) {
+    if (values[flag] !== undefined && !MODES.includes(values[flag])) throw new Error(`--${flag} takes local or github`)
+  }
   const { root, isGit } = rootOf(process.cwd())
   const dir = join(root, '.macro-loop')
-  if (values.set || values.prepare) prepare(dir, root, isGit)
+  if (values.set || values.use === 'local') prepare(dir, root, isGit)
   if (values.set) save(dir, values.set)
   const own = ownMode(join(dir, 'config.json'))
   const repo = own === null && isGit && repoUsesGithub(root)
-  console.log(JSON.stringify({ mode: own ?? (repo ? 'github' : null), source: own ? 'yours' : repo ? 'repo' : null, dir }))
+  const saved = { mode: own ?? (repo ? 'github' : null), source: own ? 'yours' : repo ? 'repo' : null, dir }
+  console.log(JSON.stringify(values.use ? { mode: values.use, source: 'run', dir } : saved))
 } catch (e) {
   console.error(`records: ${e.message}`)
   process.exit(1)

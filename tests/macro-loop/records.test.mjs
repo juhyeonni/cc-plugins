@@ -71,10 +71,18 @@ test("with an upstream remote the repo's file is another project's: ask", () => 
   assert.equal(ok(root).mode, null)
 })
 
-test('--prepare makes the folder without saving a choice', () => {
+test('--use local makes the folder, names the mode of this run and saves nothing', () => {
   const root = repo()
-  assert.equal(ok(root, '--prepare').mode, null)
+  assert.deepEqual([ok(root, '--use', 'local').mode, ok(root).mode], ['local', null])
   assert.equal(readFileSync(join(root, '.macro-loop/.gitignore'), 'utf8'), '*\n')
+})
+
+test('--use github wins over a saved local choice for this run only, and makes no folder', () => {
+  const root = repo()
+  assert.equal(ok(root, '--use', 'github').source, 'run')
+  assert.equal(existsSync(join(root, '.macro-loop')), false)
+  ok(root, '--set', 'local')
+  assert.deepEqual([ok(root, '--use', 'github').mode, ok(root).mode], ['github', 'local'])
 })
 
 test('a linked worktree and a subfolder use the main checkout', () => {
@@ -104,7 +112,7 @@ test('tracked records are refused', () => {
   mkdirSync(join(root, '.macro-loop'))
   writeFileSync(join(root, '.macro-loop/old.md'), 'x')
   git(root, 'add', '.')
-  fails(root, ['--prepare'], /already tracks/)
+  fails(root, ['--use', 'local'], /already tracks/)
 })
 
 test('an unknown mode and an unreadable config print nothing', () => {
