@@ -131,3 +131,26 @@ test('#197: the security reviewer waits for a background sub-task in its own tur
   assert.match(text, /\(timeout 600000\), at most twice:/)
   assert.match(text, /the second call shows no SubagentHandback, write the block with `couldNotRun` naming the reason/)
 })
+
+// The security reviewer's step on origin/HEAD, as its bullets.
+const originHeadStep = () => {
+  const text = readFileSync(join(ROOT, 'plugins/macro-loop/agents/security-reviewer.md'), 'utf8')
+  return text.slice(text.indexOf('\n2. '), text.indexOf('\n3. ')).split('\n   - ')
+}
+const CREATE = '`git remote set-head origin --auto`'
+
+test('#421 AC1: the security reviewer creates a missing origin/HEAD, checks it again, and never changes an existing one', () => {
+  const [, missing] = originHeadStep()
+  assert.match(missing, /^It fails: there is no `origin\/HEAD`\./)
+  assert.ok(missing.includes(`Run ${CREATE}`), missing)
+  assert.match(missing, /then the first command again/)
+  assert.match(originHeadStep().at(-1), /^Never change an `origin\/HEAD` that exists/)
+})
+
+test('#421 AC2: when origin/HEAD is still missing, couldNotRun names the command that creates it', () => {
+  const still = originHeadStep().find((b) => b.startsWith('It still fails'))
+  assert.ok(still, 'no step for a ref that cannot be created')
+  assert.match(still, /do not run the review/)
+  assert.match(still, /`couldNotRun` says/)
+  assert.ok(still.includes(CREATE), still)
+})

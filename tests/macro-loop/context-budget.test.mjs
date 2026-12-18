@@ -11,7 +11,7 @@ import { loadSet, overBudget } from './budget.mjs'
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '../../plugins/macro-loop')
 
 const BUDGETS = {
-  'agents/security-reviewer.md': 3176,
+  'agents/security-reviewer.md': 3460,
   'agents/verifier.md': 19040,
   // Counts every input's files; a run reads only its own: local.md, or core.md and the files it needs (ADR-0023, #409).
   'skills/goal/SKILL.md': 32600,
