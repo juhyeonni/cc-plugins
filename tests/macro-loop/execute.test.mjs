@@ -10,6 +10,8 @@ import { loadSet } from './budget.mjs'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const { candidates, specCommands, stageRows, uiState, report } = await import(pathToFileURL(join(ROOT, 'plugins/macro-loop/scripts/execute.mjs')).href)
 
+const { slugOf, wrapper } = await import(pathToFileURL(join(ROOT, 'plugins/macro-loop/scripts/run-wrapper.mjs')).href)
+
 const row = (number, stage, over = {}) => ({ number, stage, why: `why ${number}`, prAuthor: null, ...over })
 const TRUSTED = ['juhyeonni']
 
@@ -154,7 +156,7 @@ process.exit(r.code ?? 0)
 `
 const BLOCKED_BY = 'api --paginate --slurp repos/{owner}/{repo}/issues/77/dependencies/blocked_by?per_page=100'
 
-function runExecute(blockedBy, specBody = '<!-- macro-loop:spec -->') {
+function runExecute(blockedBy, specBody = '<!-- macro-loop:spec -->', title = 'Add clamp') {
   const tmp = mkdtempSync(join(tmpdir(), 'execute-'))
   mkdirSync(join(tmp, 'bin'))
   writeFileSync(join(tmp, 'bin', 'gh'), STUB)
@@ -165,7 +167,7 @@ function runExecute(blockedBy, specBody = '<!-- macro-loop:spec -->') {
     'api repos/{owner}/{repo}': { stdout: { owner: { login: 'carol', type: 'User' }, default_branch: 'main' } },
     'api repos/{owner}/{repo}/contents/.github/macro-loop.json': { stderr: 'gh: Not Found (HTTP 404)', code: 1 },
     'api --paginate --slurp repos/{owner}/{repo}/pulls?state=all&per_page=100': { stdout: [[]] },
-    'api --paginate --slurp repos/{owner}/{repo}/issues?state=open&per_page=100': { stdout: [[{ number: 77, state: 'open', labels: [{ name: 'P1' }, { name: 'ready-for-agent' }], body: '', user: { login: 'carol' } }]] },
+    'api --paginate --slurp repos/{owner}/{repo}/issues?state=open&per_page=100': { stdout: [[{ number: 77, title, state: 'open', labels: [{ name: 'P1' }, { name: 'ready-for-agent' }], body: '', user: { login: 'carol' } }]] },
     'api --paginate --slurp repos/{owner}/{repo}/issues/77/comments': { stdout: [[spec]] },
     'api repos/{owner}/{repo}/issues/comments/1': { stdout: spec },
     [BLOCKED_BY]: blockedBy,
@@ -250,7 +252,7 @@ const happy = (p, o) => {
 test('AC3: an Issue from implement goes implement → open-pr → verify, every row starting #<n>', async () => {
   const { value, calls } = await runWorkflow([issue(61)], happy)
   assert.deepEqual(calls.map((c) => c.opts.phase), ['implement', 'open-pr', 'verify', 'verify'])
-  assert.deepEqual(calls.map((c) => c.opts.label), ['#61 s61', '#61 s61', '#61 s61 · spec', '#61 s61 · standards'])
+  assert.deepEqual(calls.map((c) => c.opts.label), ['#61 s61 · implement', '#61 s61 · open-pr', '#61 s61 · spec', '#61 s61 · standards'])
   const impl = calls[0]
   assert.equal(impl.opts.isolation, 'worktree')
   assert.match(impl.prompt, /never edit the spec/i)
@@ -259,6 +261,12 @@ test('AC3: an Issue from implement goes implement → open-pr → verify, every 
   assert.match(impl.prompt, /worktree-\* branch/)
   assert.match(calls[1].prompt, /approved the push up front/)
   assert.deepEqual(value, [{ number: 61, implement: { ok: true, branch: '61-s61', head: 'impl61' }, openPr: { ok: true, pr: 161, head: 'pr61' }, verify: { pr: 161, head: 'pr61', spec: 'report #61 s61 · spec', standards: 'report #61 s61 · standards' } }])
+})
+
+test("#413 AC9: in one Issue's run every agent label is different and names its stage", async () => {
+  const { calls } = await runWorkflow([issue(61, { design: true })], happy)
+  const stages = calls.map((c) => c.opts.label.split(' · ')[1])
+  assert.deepEqual(stages, ['implement', 'open-pr', 'spec', 'standards', 'design'])
 })
 
 test('AC4: each Issue gets exactly two worktree verifiers with the identifier lines and its own head', async () => {
@@ -299,9 +307,9 @@ test('AC5: each Issue gets only its own stages in one run, and its result under 
 
 test('AC6: an Issue stops at the stage that cannot go on, and the others still go through every stage', async () => {
   const answer = (p, o) => {
-    if (o.label === '#1 s1' && o.phase === 'implement') return { status: 'stopped', branch: '', head: '', reason: 'the spec does not match the code' }
-    if (o.label === '#2 s2' && o.phase === 'implement') return null
-    if (o.label === '#4 s4' && o.phase === 'open-pr') return { status: 'stopped', pr: 0, head: '', reason: 'push rejected' }
+    if (o.label.startsWith('#1 ') && o.phase === 'implement') return { status: 'stopped', branch: '', head: '', reason: 'the spec does not match the code' }
+    if (o.label.startsWith('#2 ') && o.phase === 'implement') return null
+    if (o.label.startsWith('#4 ') && o.phase === 'open-pr') return { status: 'stopped', pr: 0, head: '', reason: 'push rejected' }
     return happy(p, o)
   }
   const { value, of } = await runWorkflow([issue(1), issue(2), issue(3, { push: false }), issue(4), issue(5)], answer)
@@ -439,13 +447,14 @@ test('#343 AC2: the run starts the two verifiers and no security reviewer, and r
 })
 
 // The steps of the run, from the file goal names for them (#409).
-const runStep4 = () => {
+const runSteps = () => {
   const plugin = join(ROOT, 'plugins/macro-loop')
   const named = loadSet(plugin, 'skills/goal/SKILL.md').find((f) => f === 'reference/run.md')
   assert.ok(named, 'goal does not name reference/run.md')
-  const steps = readFileSync(join(plugin, named), 'utf8')
-  return steps.slice(steps.indexOf('## 4.'), steps.indexOf('## 5.'))
+  return readFileSync(join(plugin, named), 'utf8')
 }
+const section = (text, from, to) => text.slice(text.indexOf(from), text.indexOf(to))
+const runStep4 = () => section(runSteps(), '## 4.', '## 5.')
 
 test("#343 AC2, AC3: the run's step 4 passes only the spec and standards reports, and starts the security reviewer in the background after a posted PASS", () => {
   const step = runStep4()
@@ -481,4 +490,68 @@ test('#395 D11: an Issue marked for the Design axis gets a third worktree verifi
 test("#395 D11: the run's step 4 passes the design report too, for an Issue whose run has one", () => {
   const step = runStep4()
   assert.match(step, /`design` report/)
+})
+
+// Runs a wrapper as the Workflow tool does, and gives its meta and the calls it makes to saved workflows.
+async function runWrapper(script, args) {
+  const calls = []
+  const workflow = async (name, a) => {
+    calls.push([name, a])
+    return 'result'
+  }
+  const src = script.replace(/^export const meta =/, 'const meta =').replace(/^return (.*)$/m, 'return { meta, value: $1 }')
+  return { ...(await new AsyncFunction('workflow', 'args', src)(workflow, args)), calls }
+}
+
+test('#413 AC1: execute.mjs gives each Issue a wrapper named after it that calls the saved workflow with its args', async () => {
+  const r = runExecute({ stdout: [[]] })
+  assert.equal(r.status, 0, r.stderr)
+  const [i] = r.out.run
+  assert.equal(i.slug, 'add-clamp')
+  assert.equal(i.script, wrapper(77, 'add-clamp'))
+  const args = { issues: [{ number: 77 }] }
+  const { meta, value, calls } = await runWrapper(i.script, args)
+  assert.equal(meta.name, '#77 add-clamp')
+  assert.match(meta.description, /^#77 add-clamp\b/)
+  assert.equal(value, 'result')
+  assert.deepEqual(calls, [['macro-loop:execute-run', args]])
+})
+
+test('#413 AC2: no title reaches the script as it is: the slug is never empty and holds only a-z, 0-9 and -', async () => {
+  const titles = ["it's \"quoted\"", '`tick` ${process.exit(1)}', "a\n'}\nthrow 1", '한글 제목', '', undefined, '---', 'x'.repeat(300), 'word '.repeat(60)]
+  for (const title of titles) {
+    const slug = slugOf(title)
+    assert.match(slug, /^[a-z0-9]+(-[a-z0-9]+)*$/, JSON.stringify(title))
+    assert.ok(slug.length <= 40, slug)
+    const { meta } = await runWrapper(wrapper(5, slug), {})
+    assert.equal(meta.name, `#5 ${slug}`)
+  }
+  assert.equal(slugOf('한글 제목'), 'issue')
+  assert.equal(slugOf(`(${'x'.repeat(60)}`), 'x'.repeat(40))
+  assert.equal(slugOf(`[bug] ${'x'.repeat(60)}`), 'bug')
+  const r = runExecute({ stdout: [[]] }, undefined, "`${1}` '한글'\n\"")
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(r.out.run[0].script, wrapper(77, '1'))
+})
+
+test('#413 AC8: the steps goal reads start one wrapped run per Issue, maxParallel at once, and handle each as it ends', () => {
+  const steps = runSteps()
+  const start = section(steps, '## 3.', '## 4.')
+  assert.match(start, /one run per Issue/i)
+  assert.match(start, /`script` exactly as `execute\.mjs` printed it/)
+  assert.match(start, /At most `config\.goal\.maxParallel` runs go at once/)
+  assert.match(start, /a fix round goes before an Issue not started yet/)
+  assert.match(start, /Never use `scriptPath`/)
+  assert.match(start, /For a tracking Issue, check `maxMinutes` before every start, fix rounds included/)
+  assert.match(start, /Ordinary Issues have no time limit/)
+  assert.match(start, /Each time a run ends, do step 4 for its Issue at once/)
+  assert.match(section(steps, '## 4.', '## 5.'), /one line/)
+  assert.match(steps.slice(steps.indexOf('## 5.')), /After the last run/)
+  assert.doesNotMatch(steps, /in one workflow run|Start the saved workflow `macro-loop:execute-run` once/)
+
+  const goal = readFileSync(join(ROOT, 'plugins/macro-loop/skills/goal/SKILL.md'), 'utf8')
+  const run = section(goal, '## 5. Run', '## 6. Stop')
+  assert.match(run, /without waiting for the other children/)
+  assert.doesNotMatch(run, /never inline/)
+  assert.match(section(goal, '**Limits.**', '## 4. Ask once'), /before each child and each run start, fix rounds included, check `maxMinutes`/)
 })

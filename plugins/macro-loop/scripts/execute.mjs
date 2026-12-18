@@ -2,7 +2,8 @@
 // Picks the Issues one `goal` run carries (#111) and renders its report. Which Issues run, and from
 // which stage, is decided here in code, from the stages stage.mjs gives (#39).
 //
-//   node execute.mjs [<n> ...]      the candidates, as one JSON line: {run, left}
+//   node execute.mjs [<n> ...]      the candidates, as one JSON line: {run, left}. Each one in `run`
+//                                   has the `script` that starts its own workflow run (#413)
 //   node execute.mjs --report <file> the report table for the results in <file> (JSON)
 //
 // Run it in the repo's checkout, like stage.mjs. It reads only. On any failure it prints
@@ -12,6 +13,7 @@ import { readFileSync } from 'node:fs'
 import { isMain } from './is-main.mjs'
 import { parseArgs } from 'node:util'
 import { api, findPr, list, runContext, stageOfIssue } from './stage.mjs'
+import { slugOf, wrapper } from './run-wrapper.mjs'
 import { answersOf, prState, specOf } from './trust.mjs'
 
 // The stages a machine can carry on without a person.
@@ -137,6 +139,8 @@ function decide(argv) {
     })
   const { run, left } = candidates(rows, { trusted: ctx.trusted, given })
   for (const r of run) {
+    r.slug = slugOf(wanted.find((i) => i.number === r.number).title)
+    r.script = wrapper(r.number, r.slug)
     const spec = specOfIssue(r.number)
     r.spec = spec.id
     r.commands = spec.id ? specCommands(spec.body) : []

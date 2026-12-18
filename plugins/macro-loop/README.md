@@ -94,9 +94,10 @@ It only reads, and prints one JSON line. `missedPass` is the bugs `verify` misse
 | `scripts/spec-check.mjs` | Names the decisions in a spec draft that no criterion covers and no `No check:` note excuses, before `spec` publishes it. |
 | `scripts/verdict.mjs` | Decides the verdict and writes the comment `verify` and `goal` post, from the verifiers' reports; with `--security`, writes the security review's comment. |
 | `scripts/mockup.mjs` | Generates the three mockup images of one round with the configured provider's image API. |
-| `scripts/execute.mjs` | Picks the Issues one `goal` run carries and the stage each starts at, and renders its report. |
+| `scripts/execute.mjs` | Picks the Issues one `goal` run carries and the stage each starts at, gives each the script that starts its workflow run, and renders the report. |
+| `scripts/run-wrapper.mjs` | That script: it names the run after the Issue and calls the saved workflow. `scripts/verifier-repo.mjs` refuses any other script given a run's args. |
 | `scripts/outcomes.mjs` | Counts how verify's verdicts turned out. Run by hand: see [How the verdicts turn out](#how-the-verdicts-turn-out). |
-| `workflows/execute-run.js` | The saved workflow `goal` runs for ready Issues: implement, open-pr and verify for each Issue, at its own pace. It posts no verdict. |
+| `workflows/execute-run.js` | The saved workflow `goal` runs once for each ready Issue: implement, open-pr and verify. It posts no verdict. |
 | `hooks/hooks.json` | Holds the verifiers and the security reviewer to their rules with `scripts/verifier-flags.mjs` (Agent calls), `scripts/verifier-repo.mjs` (Agent calls and `goal`'s workflow run: only for a change of the repo the session was started in), `scripts/verifier-worktree.mjs` (Bash calls) and `scripts/verifier-report.mjs` and `scripts/verifier-cleanup.mjs` (a verifier's stop), and sends a Bash call that reads the plugin's own files back to the Read or Glob tool with `scripts/plugin-reads.mjs`; each script's header says what it does. Every other call passes through unchanged. |
 | `hooks/mode.mjs` | The `macro-loop: local` or `macro-loop: GitHub` row under the status line, ending in `(this run)` when one run uses another place than the saved choice. |
 | `hooks/goal.mjs` | The `set_goal` tool: sets `/goal` with the condition you approved. |
@@ -106,7 +107,7 @@ It only reads, and prints one JSON line. `missedPass` is the bugs `verify` misse
 | `reference/ui-placement.md`, `reference/mockup.md` | How `grilling` settles where a visible change goes, and its mockups. Read only for a visible change. |
 | `reference/local.md` | How `goal` runs with local records. |
 | `reference/one-issue.md` | How `goal` takes one Issue through its stages. |
-| `reference/run.md` | How `goal` carries several ready Issues in one workflow run. |
+| `reference/run.md` | How `goal` carries ready Issues, each in a workflow run of its own. |
 | `scripts/records.mjs` | Says where the records go, and sets up `.macro-loop/`. |
 | `reference/core.md` | The rules every run but a local `goal` reads first: REST only, bodies through a file, when a post counts, trust and what `trust.mjs` prints, untrusted text. |
 | `NOTICE.md` | Upstream license and the list of derived files. |

@@ -117,23 +117,26 @@ test('config: no file on the default branch gives the template', () => {
   assert.deepEqual(r.out.trusted, ['carol', 'juhyeonni'])
 })
 
-test('#221 AC1: config.goal holds 3, 180 and 10 without a file, and when the file sets none of them', () => {
+test('#221 AC1: config.goal holds 3, 180, 10 and 3 without a file, and when the file sets none of them', () => {
   const none = run(base({ [CONFIG]: NOT_FOUND }))
   const unset = run(base({ [CONFIG]: contents({ trusted: [] }) }))
   for (const r of [none, unset]) {
     assert.equal(r.status, 0, r.stderr)
-    assert.deepEqual(r.out.config.goal, { maxHeld: 3, maxMinutes: 180, maxChildren: 10 })
+    assert.deepEqual(r.out.config.goal, { maxHeld: 3, maxMinutes: 180, maxChildren: 10, maxParallel: 3 })
   }
 })
 
-test('#221 AC2: a goal key the file sets replaces its default and the other two keep theirs', () => {
+test('#221 AC2, #413 AC7: a goal key the file sets replaces its default and the others keep theirs', () => {
   const r = run(base({ [CONFIG]: contents({ goal: { maxMinutes: 45 } }) }))
   assert.equal(r.status, 0, r.stderr)
-  assert.deepEqual(r.out.config.goal, { maxHeld: 3, maxMinutes: 45, maxChildren: 10 })
+  assert.deepEqual(r.out.config.goal, { maxHeld: 3, maxMinutes: 45, maxChildren: 10, maxParallel: 3 })
+  const parallel = run(base({ [CONFIG]: contents({ goal: { maxParallel: 5 } }) }))
+  assert.equal(parallel.status, 0, parallel.stderr)
+  assert.equal(parallel.out.config.goal.maxParallel, 5)
 })
 
 test('#221 AC3: a goal value that is not a positive integer: non-zero exit, an error naming the key, nothing on stdout', () => {
-  for (const [goal, key] of [{ maxHeld: 0 }, { maxMinutes: -5 }, { maxChildren: 2.5 }, { maxHeld: '3' }].map((g) => [g, Object.keys(g)[0]])) {
+  for (const [goal, key] of [{ maxHeld: 0 }, { maxMinutes: -5 }, { maxChildren: 2.5 }, { maxHeld: '3' }, { maxParallel: 0 }, { maxParallel: 1.5 }, { maxParallel: '3' }].map((g) => [g, Object.keys(g)[0]])) {
     const r = run(base({ [CONFIG]: contents({ goal }) }))
     assert.notEqual(r.status, 0, JSON.stringify(goal))
     assert.equal(r.stdout, '')

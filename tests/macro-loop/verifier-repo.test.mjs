@@ -4,10 +4,11 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const HOOK = join(ROOT, 'plugins/macro-loop/scripts/verifier-repo.mjs')
+const { wrapper } = await import(pathToFileURL(join(ROOT, 'plugins/macro-loop/scripts/run-wrapper.mjs')).href)
 const MISSING = 'f'.repeat(40)
 
 const git = (cwd, ...args) => {
@@ -81,4 +82,68 @@ test('execute without a spec: the PR head, else the branch, has to be this repo\
 
 test('another workflow: unchanged', () => {
   assert.equal(workflow({ number: 1, spec: 9 }, {}, 'something-else'), null)
+})
+
+const HERE = { [spec]: 'https://api.github.com/repos/o/r/issues/1' }
+const runArgs = (issues) => ({ pluginRoot: '/p', base: 'main', issues })
+const inline = (script, issues, responses = HERE) => hook('Workflow', { script, args: runArgs(issues) }, { responses })
+const one = { number: 1, slug: 'add-clamp', spec: 9 }
+const SCRIPT = wrapper(1, 'add-clamp')
+const refused = (out, what) => {
+  assert.equal(out?.permissionDecision, 'deny', what)
+  assert.match(out.permissionDecisionReason, /execute\.mjs/, what)
+}
+
+test("#413 AC3: an Issue's exact wrapper passes for this repo, and is refused for another repo's spec", () => {
+  assert.equal(inline(SCRIPT, [one]), null)
+  assert.equal(hook('Workflow', { script: SCRIPT, args: JSON.stringify(runArgs([one])) }, { responses: HERE }), null)
+  const other = inline(SCRIPT, [one], { [spec]: 'https://api.github.com/repos/o/r/issues/12' })
+  assert.equal(other.permissionDecision, 'deny')
+  assert.match(other.permissionDecisionReason, /spec comment 9 is not on its Issue #1/)
+})
+
+test("#413 AC4: with a run's args, any script but the wrapper for their one Issue is refused", () => {
+  const name = "'macro-loop:execute-run'"
+  assert.ok(SCRIPT.includes(name))
+  const changed = [
+    `${SCRIPT} `,
+    SCRIPT.replace('return', 'return  '),
+    SCRIPT.replace(name, "'macro-loop:execute\\-run'"),
+    SCRIPT.replace(name, "'macro-loop:' + 'execute-run'"),
+    SCRIPT.replace(name, 'args.name'),
+    SCRIPT.replace(`workflow(${name}`, "workflow ('macro-loop:' + 'execute-run'"),
+    SCRIPT.replace('return await workflow', 'const w = workflow\nreturn await w'),
+    "export const meta = { name: 'x', description: 'y' }\nreturn 1",
+  ]
+  for (const script of changed) {
+    refused(inline(script, [one]), script)
+    refused(hook('Workflow', { script, args: JSON.stringify(runArgs([one])) }, { responses: HERE }), script)
+  }
+  refused(inline(SCRIPT, [{ ...one, number: 2 }]))
+  refused(inline(SCRIPT, [{ ...one, slug: 'other' }]))
+  refused(inline(SCRIPT, [one, { ...one, number: 2 }]))
+  refused(inline(SCRIPT, []))
+  refused(hook('Workflow', { scriptPath: '/x/execute-run.js', args: runArgs([one]) }, { responses: HERE }))
+  refused(hook('Workflow', { name: 'macro-loop:execute-run', scriptPath: '/x/execute-run.js', args: runArgs([one]) }, { responses: HERE }))
+  refused(hook('Workflow', { script: SCRIPT, scriptPath: '/x/execute-run.js', args: runArgs([one]) }, { responses: HERE }))
+  const slug = "x',\n}\nawait agent('anything')\nconst y = {\n  z: 'x"
+  refused(inline(wrapper(1, slug), [{ ...one, slug }]))
+})
+
+test("#413 AC5: a call without a run's args passes unchanged, whatever its script says", () => {
+  const meta = "export const meta = { name: 'x', description: 'y' }\n"
+  const bodies = [
+    'return 1',
+    '// reviews macro-loop:execute-run\nreturn 1',
+    "return await agent('Explain what workflow(name, args) does in macro-loop:execute-run')",
+    "return await workflow('other', args)",
+    'return await workflow(args.name)',
+  ]
+  for (const body of bodies) {
+    for (const args of [undefined, null, 'a plain question', ['a.ts'], { issues: [1024, 1025] }, { issues: [one] }, { pluginRoot: '/p' }]) {
+      assert.equal(hook('Workflow', { script: meta + body, args }), null, `${body} ${JSON.stringify(args)}`)
+    }
+  }
+  assert.equal(hook('Workflow', { scriptPath: '/x.js', args: { files: [] } }), null)
+  assert.equal(hook('Workflow', { name: 'other', args: 'a plain question' }), null)
 })

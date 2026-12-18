@@ -65,7 +65,7 @@ Inside a child, settle technical decisions yourself, from the code, research and
 
 Keep each child's record on the tracking Issue (**Record and summary** in `github.md`): write it when the child is held, specced and ended. Look up before you post a record, a queue item, an answer or the summary: a resume posts nothing twice.
 
-**Limits.** `config.goal` (`maxHeld`, `maxMinutes`, `maxChildren`) is in the output of `trust.mjs`; see **Configuration** in `workflow.md`. Note the time the run starts. After each child, check `maxHeld`; before each child and each workflow start, check `maxMinutes`. At a limit, finish what is under way, write the records and go to step 7: the summary names the limit, what is done, held and left, and that `/macro-loop:goal <t>` resumes.
+**Limits.** `config.goal` (`maxHeld`, `maxMinutes`, `maxChildren`, `maxParallel`) is in the output of `trust.mjs`; see **Configuration** in `workflow.md`. Note the time the run starts. After each child, check `maxHeld`; before each child and each run start, fix rounds included, check `maxMinutes`. At a limit, finish what is under way, write the records and go to step 7: the summary names the limit, what is done, held and left, and that `/macro-loop:goal <t>` resumes.
 
 ## 4. Ask once
 
@@ -77,9 +77,7 @@ A child whose spec the person does not approve, or whose run gets a no or no ans
 
 Read `${CLAUDE_PLUGIN_ROOT}/reference/run.md` with the Read tool and follow its steps 1, 3, 4 and 5, worktree cleanup included, for the children that have an approved spec and no hold: pass their numbers to `execute.mjs`.
 
-Start the saved workflow `macro-loop:execute-run` with the Workflow tool's `name`, never by `scriptPath` and never inline. If it is refused or not found, stop and say so with the error: only the saved workflow is the run the person approved.
-
-After it, find each child's stage with `stage.mjs`: while it says `implement`, run those steps for it again; on `stop`, go to step 6.
+After a child's verdict, find its stage with `stage.mjs`, without waiting for the other children: while it says `implement`, run those steps for it again; on `stop`, go to step 6 once the other runs have ended.
 
 ## 6. Stop
 
