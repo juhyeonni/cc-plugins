@@ -730,3 +730,26 @@ test('#395 D11: a design report for an Issue whose spec has no `UI: yes` posts n
   assert.notEqual(r.status, 0)
   assert.match(r.stderr, /a design report for #12, whose trusted spec has no `UI: yes` line/)
 })
+
+const crashRule = () => {
+  const text = readFileSync(join(ROOT, 'plugins/macro-loop/agents/verifier.md'), 'utf8')
+  const from = text.indexOf('When a check you are allowed to run crashes or cannot run')
+  assert.ok(from > 0, 'the verifier has no rule for a check that crashes')
+  const [head, broke, rest] = text.slice(from, text.indexOf('\nReport:', from)).split('\n- ')
+  return { head, broke, rest }
+}
+
+test('#402 AC1: a check that crashes on the head is run on the base too, and is unmet when it runs there', () => {
+  const { head, broke } = crashRule()
+  assert.match(head, /run the same command on `<Base>`/)
+  assert.match(broke, /runs on the base without that crash/)
+  assert.match(broke, /criterion is unmet/)
+  assert.match(broke, /never under \*\*Could not run\*\*/)
+})
+
+test('#402 AC2: every other check that cannot run stays under Could not run', () => {
+  const { rest } = crashRule()
+  for (const cause of ['a missing tool', 'a denied permission', 'a crash on both sides', 'a base you could not try']) assert.ok(rest.includes(cause), cause)
+  assert.match(rest, /under \*\*Could not run\*\* with the error/)
+  assert.match(rest, /INCONCLUSIVE/)
+})

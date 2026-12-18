@@ -12,7 +12,7 @@ const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '../../plugins/macr
 
 const BUDGETS = {
   'agents/security-reviewer.md': 3176,
-  'agents/verifier.md': 18600,
+  'agents/verifier.md': 18950,
   // Counts every input's files; a run reads only its own: local.md, or core.md and the files it needs (ADR-0023, #409).
   'skills/goal/SKILL.md': 32600,
   // Counts the two UI reference files, which a run reads only for a visible change (#408).
