@@ -758,6 +758,24 @@ test('#417 AC9: a successful merge marks the PR\'s row done, and it leaves at th
   }
 })
 
+const PUT = 'gh api -X PUT repos/{owner}/{repo}/pulls/112/merge'
+
+test('#417 AC9: a merge counts by its success, whatever it prints', () => {
+  for (const [command, out] of [
+    [`${PUT} --jq .sha`, '1c725043\n'],
+    [`${PUT} --silent`, ''],
+    [`${PUT} > /dev/null && echo merged`, 'merged\n'],
+    [`cd /repo && ${PUT} --silent 2>&1`, ''],
+    [`${PUT} --jq '"\\(.sha) \\(.merged)"'`, '1c725043 true\n'],
+    [`${PUT} --jq '"merged=\\(.merged)"'`, 'merged=true\n'],
+    [`${PUT} \\\n  -f merge_method=merge --silent\n`, ''],
+    [`${PUT} -f sha="$(git rev-parse HEAD | head -1)" --silent`, ''],
+    // The exit code may be another command's: the output says it merged.
+    [`${PUT} | jq .merged`, 'true\n'],
+    [`${PUT} --jq .merged; git fetch origin`, 'true\n'],
+  ]) assert.equal(rowFor(run(ran(command, out), two()), 12).tone, 'done', command)
+})
+
 test('#417 AC9: a merged row a new skill takes back by its documents stays done', () => {
   const before = run([stage(13, 'merge', 2), stage(12, 'merge', 2), turnEnd(3), turnStart(4)], two())
   for (const pre of [[], [skill('verify', 5)]]) {
@@ -774,6 +792,10 @@ test('#417 AC10: a merge that fails, or of a PR no row holds, changes no row', (
   assert.equal(run(merge(112, refused), s), s)
   assert.equal(run(bashEvents('gh api -X PUT repos/o/r/pulls/112/merge', { isError: true, text: refused }, 5), s), s)
   assert.equal(run(merge(112, 'true', { stderr: 'gh: Not Found (HTTP 404)' }), s), s)
+  // An exit code that may not be the merge's says nothing.
+  for (const command of [`${PUT} --silent || true`, `${PUT} --silent; echo ok`, `${PUT} 2>/dev/null | cat`, `${PUT} --silent &`,
+    `${PUT} --silent\necho ok`, `echo "$(${PUT} --jq .sha 2>/dev/null)"`, `echo "\`${PUT} --silent\`"`])
+    assert.equal(run(ran(command, 'ok\n'), s), s, command)
   // Reading whether a PR is merged merges nothing.
   assert.equal(run(ran('gh api repos/o/r/pulls/112 --jq .mergeable', 'true'), s), s)
 })

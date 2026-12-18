@@ -26,6 +26,9 @@ const PUT = /(?:-X\s*|--method[=\s]+)PUT\b/
 const MERGE = /repos\/\S+?\/pulls\/(\d+)\/merge(?=["'\s]|$)/g
 // What a merge prints, whole or through --jq, and what gh prints for a refused call.
 const MERGED = /"merged":\s*true|^true\b|successfully merged/m
+// What lets a command succeed though a call in it failed: `;`, a pipe, `||`, `&`, a new line or
+// a backtick. `&&` and a redirect such as 2>&1 do not.
+const HIDES_EXIT = /[;|\n`]|(?<![&>])&(?![&>])/
 const HTTP_ERROR = /\(HTTP \d{3}\)/
 // trust.mjs prints these keys under `issue` only for a goal's tracking Issue (#218, #220).
 const TRACKING = ['queue', 'queueWarnings', 'records', 'recordWarnings', 'summary']
@@ -98,6 +101,10 @@ function lastJson(out, ok) {
   return null
 }
 
+// Whether a command that succeeded means every gh call in it did. A $(...) hides the exit code
+// only of what is in it.
+const exitCounts = (cmd) => !HIDES_EXIT.test(cmd.trim().replace(/\\\n/g, ' ').replace(/\$\([^()]*\)/g, (s) => (GH_API.test(s) ? ';' : '')))
+
 const num = (v) => (Number.isInteger(v) && v > 0 ? v : null)
 
 // The band events one main-loop Bash call gives: a stage check, a trust check, a PR created
@@ -147,7 +154,7 @@ export function bashEvents(command, r, at) {
     const issue = heads.length === 1 ? num(Number(/^(\d+)-/.exec(heads[0][1])?.[1])) : null
     if (num(pr) !== null) evs.push({ type: 'pr', pr, issue, at })
   }
-  if (!r.isError && GH_API.test(cmd) && PUT.test(cmd) && MERGED.test(out) && !HTTP_ERROR.test(`${out}\n${r.result?.stderr ?? ''}`)) {
+  if (!r.isError && GH_API.test(cmd) && PUT.test(cmd) && (exitCounts(cmd) || MERGED.test(out)) && !HTTP_ERROR.test(`${out}\n${r.result?.stderr ?? ''}`)) {
     for (const m of cmd.matchAll(MERGE)) evs.push({ type: 'merged', pr: Number(m[1]), at })
   }
   const label = !r.isError && GH_API.test(cmd) && cmd.match(LABELS)
