@@ -143,7 +143,12 @@ function shellCommands(cmd) {
       } else if (c === '`') substitution(i + 1, '`')
       else if (c === '$' && cmd[i + 1] === '(') substitution(i + 2, ')')
       else if (quoted) add(c)
-      else if (c === "'") {
+      else if (c === '$' && cmd[i + 1] === "'") {
+        // Unlike a plain '...', a $'...' string holds escapes, \' included.
+        const text = cmd.slice(i + 2).match(/^(?:[^'\\]|\\[^])*/)[0]
+        add(text)
+        i += 2 + text.length
+      } else if (c === "'") {
         const close = cmd.indexOf("'", i + 1)
         const to = close < 0 ? cmd.length : close
         add(cmd.slice(i + 1, to))

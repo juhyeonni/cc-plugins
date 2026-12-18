@@ -826,6 +826,10 @@ test('#422 AC1: a merge call that is only quoted text changes no row', () => {
     `gh api -X POST repos/o/r/issues/12/comments -f body="Run ${MERGE_112} to merge" --jq .id`,
     `gh api -X PUT repos/o/r/issues/12/lock -f note="${MERGE_112}"`,
     `echo "it's \\"quoted\\" && ${MERGE_112}"`,
+    `echo $'it\\'s && ${MERGE_112}'`,
+    `echo $'a \\\\\\' && ${MERGE_112}'`,
+    `gh api -X POST repos/o/r/issues/12/comments -f body=$'It\\'s approved. Run git fetch && ${MERGE_112} to merge' --jq .id`,
+    `echo "$'" '&& ${MERGE_112}'`,
     `echo ${MERGE_112}`,
     `git status # ${MERGE_112}`,
   ]) assert.equal(run(ran(command, 'ok\n'), s), s, command)
@@ -848,6 +852,7 @@ test('#422 AC3: a merge the shell runs still marks its row done', () => {
     [`${MERGE_112} -f commit_title="Merge it; it's done" -f merge_method='merge'`, 'Pull Request successfully merged'],
     [`${MERGE_112} -f commit_title='Merge it'`],
     [`git fetch origin && ${MERGE_112} --silent`],
+    [`echo $'it\\'s \\\\' && ${MERGE_112} --silent`],
     [`(cd /repo && GH_PAGER=cat ${MERGE_112} --silent)`],
     [`echo "$(${MERGE_112} --jq .message)"`, 'Pull Request successfully merged\n'],
     [`if ${MERGE_112} --jq .message; then echo ok; fi`, 'Pull Request successfully merged\nok\n'],
