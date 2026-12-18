@@ -20,6 +20,17 @@ const GH_API = /\bgh\s+api\b/
 const POST = /(?:-X\s*|--method[=\s]+)POST\b/
 const PULLS = /repos\/\S+?\/pulls(?=["'\s]|$)/
 const PR_URL = /\/pull\/(\d+)/
+// The new PR's head branch, `<owner>:` left off; `implement` names it <n>-<slug> (#417).
+const HEAD = /\s(?:-f|-F|--raw-field|--field)[\s=]*["']?head=["']?(?:[\w-]+:)?([^\s"']*)/g
+const PUT = /(?:-X\s*|--method[=\s]+)PUT\b/
+const MERGE = /repos\/\S+?\/pulls\/([^\s\/]+)\/merge(?=["'\s;|&)`]|$)/g
+// What only a merge prints, and what gh prints for a refused call.
+const MERGED = /Pull Request successfully merged/
+// What lets a command succeed though a call in it failed: `;`, a pipe, `||`, `&`, a new line, a
+// backtick, `!` or a substitution. `&&` and a redirect such as 2>&1 do not.
+const HIDES_EXIT = /[;|\n`]|(?<![&>])&(?![&>])|(?:^|&&)\s*!\s|[$<]\(/
+const JQ_TEXT = /(?:--jq|-q)[=\s]+'[^']*'/g
+const HTTP_ERROR = /\(HTTP \d{3}\)/
 // trust.mjs prints these keys under `issue` only for a goal's tracking Issue (#218, #220).
 const TRACKING = ['queue', 'queueWarnings', 'records', 'recordWarnings', 'summary']
 const DELETE = /(?:-X\s*|--method[=\s]+)DELETE\b/
@@ -91,10 +102,14 @@ function lastJson(out, ok) {
   return null
 }
 
+// Whether a command that succeeded means every gh call in it did. A $(...) hides the exit code
+// only of what is in it, and a jq filter's pipe is no shell pipe.
+const exitCounts = (cmd) => !HIDES_EXIT.test(cmd.trim().replace(/\\\n/g, ' ').replace(JQ_TEXT, '').replace(/\$\([^()]*\)/g, (s) => (GH_API.test(s) ? ';' : '')))
+
 const num = (v) => (Number.isInteger(v) && v > 0 ? v : null)
 
-// The band events one main-loop Bash call gives: a stage check, a trust check, a PR created,
-// the Issues a run carries and its report (#239).
+// The band events one main-loop Bash call gives: a stage check, a trust check, a PR created
+// or merged, the Issues a run carries and its report (#239).
 export function bashEvents(command, r, at) {
   const cmd = String(command ?? '')
   const out = typeof r.result?.stdout === 'string' ? r.result.stdout : (r.text ?? '')
@@ -135,7 +150,17 @@ export function bashEvents(command, r, at) {
     const text = String(out).trim()
     const m = text.match(PR_URL)
     const pr = m ? Number(m[1]) : /^\d+$/.test(text) ? Number(text) : null
-    if (num(pr) !== null) evs.push({ type: 'pr', pr, at })
+    // A command with several heads does not say which one the number is for.
+    const heads = [...cmd.matchAll(HEAD)]
+    const issue = heads.length === 1 ? num(Number(/^(\d+)-/.exec(heads[0][1])?.[1])) : null
+    if (num(pr) !== null) evs.push({ type: 'pr', pr, issue, at })
+  }
+  if (!r.isError && GH_API.test(cmd) && PUT.test(cmd) && !HTTP_ERROR.test(`${out}\n${r.result?.stderr ?? ''}`)) {
+    const merges = [...new Set([...cmd.matchAll(MERGE)].map((m) => m[1]))]
+    // With the exit code hidden, the message proves a merge only when there is one to mean.
+    if (exitCounts(cmd) || (merges.length === 1 && MERGED.test(out))) {
+      for (const pr of merges.map(Number)) if (num(pr) !== null) evs.push({ type: 'merged', pr, at })
+    }
   }
   const label = !r.isError && GH_API.test(cmd) && cmd.match(LABELS)
   if (label) {

@@ -3,7 +3,8 @@
 // Node. Every export tolerates garbage, never throws and never mutates its arguments.
 //
 // State = { cur, waiting }: cur is the Run the band shows first, waiting the other Issues this
-// session touched and has not finished (oldest first, one per Issue, never cur's) (D3).
+// session touched (oldest first, one per Issue, never cur's) (D3); a done one leaves at the
+// next turn.
 //
 // A goal is not a Run: state.goal = { issue, done, total, merge, running, since, idleSince } is
 // its row, shown first, with the Runs of its children under it. State without a goal has no key.
@@ -18,6 +19,8 @@
 //
 // A Run a `goal` run's workflow carries (#239) has `carried: true`: it shows as worked on, whoever's
 // turn it is, until the band sees its result.
+//
+// `seen: true` (#417): the session read the Run's Issue, so a failed check of it keeps its row.
 
 export const SKILLS = ['triage', 'grilling', 'research', 'spec', 'implement', 'open-pr', 'verify', 'goal']
 export const STAGES = ['triage', 'grilling', 'implement', 'open-pr', 'verify', 'resumable', 'wait', 'merge', 'stop', 'done', 'goal']
@@ -54,7 +57,7 @@ const width = (s) => [...s].length
 const newRun = (at) => ({
   issue: null, skill: null, stage: null, why: null, failed: false,
   pr: null, round: null, running: false, since: at, idleSince: null, done: false,
-  spec: null, verdict: null, pos: null, carried: false,
+  spec: null, verdict: null, pos: null, carried: false, seen: false,
 })
 
 // What a Run adopts from its Issue's waiting entry.
@@ -87,8 +90,9 @@ const shortReason = (why) => {
   return 'read the Issue'
 }
 
-// An Issue keeps its row until it is done (D3, D10); a failed check is the current row's alone.
-const keep = (run) => posInt(run.issue) && !run.done && !run.failed
+// An Issue keeps its row until it is done (D3, D10); a failed check of one the session never
+// read, such as a mistyped number, is the current row's alone (#417 D4).
+const keep = (run) => posInt(run.issue) && !run.done && (!run.failed || run.seen)
 
 const takeWaiting = (s, issue) => {
   const i = s.waiting.findIndex((w) => w.issue === issue)
@@ -106,13 +110,17 @@ const focus = (s, m, at) => {
   if (c.issue === null || c.issue === undefined) {
     const w = takeWaiting(s, m)
     s.cur = { ...c, issue: m }
-    if (w) for (const k of KEPT) if (s.cur[k] == null && w[k] != null) s.cur[k] = w[k]
+    if (!w) return
+    for (const k of KEPT) if (s.cur[k] == null && w[k] != null) s.cur[k] = w[k]
+    if (w.seen) s.cur.seen = true
+    // Only a stage check changes a failed or done row, and the track waits with it (#417 D3, D6).
+    if (w.failed || w.done) Object.assign(s.cur, { failed: w.failed, done: w.done, pos: w.pos })
     return
   }
   const w = takeWaiting(s, m)
   if (keep(c)) park(s, c)
   const base = w ?? newRun(at)
-  s.cur = { ...base, skill: c.skill, running: c.running, since: c.since, issue: m, done: false, failed: false, pos: POS[c.skill] ?? base.pos }
+  s.cur = { ...base, skill: c.skill, running: c.running, since: c.since, issue: m, pos: base.failed || base.done ? base.pos : POS[c.skill] ?? base.pos }
 }
 
 // The goal's tracking Issue is the goal row alone (#237): a Run row drawn for it before it was
@@ -136,7 +144,7 @@ const carry = (s, list, at) => {
     if (!isObj(item) || !posInt(item.number) || POS[item.start] === undefined) continue
     let run = runs(s).find((r) => r.issue === item.number)
     if (!run) s.waiting.push(run = { ...newRun(at), issue: item.number })
-    Object.assign(run, { skill: 'run', stage: null, why: null, failed: false, done: false, carried: true, since: at, pos: POS[item.start] })
+    Object.assign(run, { skill: 'run', stage: null, why: null, failed: false, done: false, carried: true, seen: true, since: at, pos: POS[item.start] })
   }
 }
 
@@ -190,19 +198,23 @@ const step = (s, ev) => {
       }
       if (ev.issue != null) takeOrdinary(s)
       const m = ev.issue ?? s.cur?.issue ?? null
+      const pos = runs(s).find((r) => m !== null && r.issue === m)?.pos
       s.cur ??= newRun(at)
       if (m !== null) focus(s, m, at)
       s.cur.held = false
       s.cur.carried = false
       if (ev.ok === true && STAGES.includes(ev.stage)) {
-        Object.assign(s.cur, { stage: ev.stage, why: String(ev.why ?? ''), failed: false })
+        Object.assign(s.cur, { stage: ev.stage, why: String(ev.why ?? ''), failed: false, done: false, seen: true })
         // D16: a stop keeps the last position seen; done fills the track.
         if (POS[ev.stage] !== undefined) s.cur.pos = POS[ev.stage]
         if (ev.stage === 'done') {
           Object.assign(s.cur, { done: true, pos: TRACK.length })
           if (m !== null) takeWaiting(s, m)
         }
-      } else s.cur.failed = true
+      } else {
+        // A failed check says nothing new: the row keeps the position it had (#417 D3).
+        Object.assign(s.cur, { failed: true, pos: pos ?? s.cur.pos })
+      }
       return
     }
     case 'trust': {
@@ -218,12 +230,16 @@ const step = (s, ev) => {
       const c = ev.pr != null && ev.issue != null ? carriedRun(s, ev.issue) : null
       if (c) {
         endCarried(c, at)
-        Object.assign(c, { pr: ev.pr, round: Number.isInteger(ev.round) && ev.round >= 0 ? ev.round : null, verdict: posInt(ev.verdict) ? ev.verdict : null })
+        // #417 D5: its PR exists and its verdict is being settled; the next stage check says more.
+        Object.assign(c, { pos: POS.verify, pr: ev.pr, round: Number.isInteger(ev.round) && ev.round >= 0 ? ev.round : null, verdict: posInt(ev.verdict) ? ev.verdict : null })
         if (ev.spec !== undefined) c.spec = posInt(ev.spec) ? ev.spec : null
         return
       }
       if (!s.cur) return
-      if (ev.issue != null) focus(s, ev.issue, at)
+      if (ev.issue != null) {
+        focus(s, ev.issue, at)
+        s.cur.seen = true
+      }
       if (ev.pr != null) {
         Object.assign(s.cur, {
           pr: ev.pr,
@@ -249,14 +265,21 @@ const step = (s, ev) => {
     case 'report':
       for (const r of runs(s)) if (r.carried) endCarried(r, at)
       return
-    case 'pr':
-      if (!posInt(ev.pr) || !s.cur) return
+    case 'pr': {
+      // #417 D1, D2: only the Issue the PR's branch names gets it, and only on a row it has.
+      const r = posInt(ev.pr) && posInt(ev.issue) ? runs(s).find((x) => x.issue === ev.issue) : null
+      if (!r) return
       // A verdict belongs to the PR it judged.
-      if (s.cur.pr !== ev.pr) s.cur.verdict = null
-      s.cur.pr = ev.pr
+      if (r.pr !== ev.pr) r.verdict = null
+      r.pr = ev.pr
+      return
+    }
+    case 'merged':
+      for (const r of runs(s)) if (posInt(ev.pr) && r.pr === ev.pr) Object.assign(r, { done: true, failed: false, carried: false, pos: TRACK.length })
       return
     case 'turnStart':
       if (s.goal && !s.goal.merge && !s.goal.hidden) s.goal.running = true
+      s.waiting = s.waiting.filter((w) => !w.done)
       if (s.cur?.done) s.cur = s.waiting.pop() ?? null
       // A skill's own row (no stage since it started) goes on: the person answered it.
       else if (s.cur?.skill && s.cur.skill !== 'run' && s.cur.stage === null && !s.cur.failed) s.cur.running = true
