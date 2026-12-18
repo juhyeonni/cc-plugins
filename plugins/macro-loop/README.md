@@ -60,7 +60,7 @@ If an Issue is labelled `needs-info`, a triage comment on the Issue asks you que
 1. It researches what it can and asks, once, only what blocks the work and you alone can decide.
 2. It writes the spec and shows what a yes approves, such as the push and the draft PR. On your yes it sets Claude Code's own `/goal`, so the session goes on by itself until the criteria are met, 20 turns have passed, or it has a question for you. `/goal clear` stops it.
 3. It makes one task per behavior. Each one sees its new tests fail, implements, and commits tests and code together, so the tests pass at every commit. It records evidence for each criterion.
-4. When every check passes, it opens one draft PR. In a fork, or without push access, it shows you the PR body and pushes nothing.
+4. When every check passes, it opens one draft PR. In a repo set up with `init` for GitHub that is part of your yes; in any other it asks you for it. In a fork, or without push access, it tells you beforehand that it will show the PR's text and push nothing.
 
 The result is **self-checked**, never a PASS. The folder ignores itself, so nothing shows in `git status`; it also has no backup. `/macro-loop:goal` with no argument lists unfinished records.
 

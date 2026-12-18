@@ -58,6 +58,31 @@ test("the repo's file on the default branch means github, and the person's choic
   assert.deepEqual([ok(root, '--set', 'local').mode, ok(root).source], ['local', 'yours'])
 })
 
+// A `gh` first on PATH that answers `[fork, push]`, or fails.
+const endWith = (root, answer) => {
+  const bin = folder()
+  writeFileSync(join(bin, 'gh'), answer ? `#!/bin/sh\necho '${answer}'\n` : '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+  const r = spawnSync(process.execPath, [SCRIPT, '--use', 'local'], { cwd: root, encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } })
+  assert.equal(r.status, 0, r.stderr)
+  return JSON.parse(r.stdout).end
+}
+
+test('the draft PR is part of the approval in a repo set up for macro-loop, and asked for in another', () => {
+  assert.equal(endWith(clone(repo({ config: true })), '[false,true]'), 'pr')
+  assert.equal(endWith(clone(repo()), '[false,true]'), 'ask')
+})
+
+test('a fork, no push access or an unknown answer shows the text only, set up or not', () => {
+  const root = clone(repo({ config: true }))
+  for (const answer of ['[true,true]', '[false,false]', null]) assert.equal(endWith(root, answer), 'body')
+})
+
+test('without a remote the run ends with commits, and only --use local says how it ends', () => {
+  const root = repo()
+  assert.equal(endWith(root, '[false,true]'), 'commits')
+  assert.equal('end' in ok(root), false)
+})
+
 test('a config file only in the working tree does not count', () => {
   const root = clone(repo())
   mkdirSync(join(root, '.github'))
