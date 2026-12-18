@@ -1,10 +1,27 @@
 ---
 name: goal
-description: "Take a goal, interview the person about the goal only, then carry the resulting Issues through triage, grilling, spec, implement, open-pr and verify without asking for implementation details, and stop at the merge. Use when the user states a goal they want carried out end to end."
+description: "Take a goal from words to draft PRs and stop at the merge. With local records: one spec file, its tasks and one draft PR. With GitHub records: Issues carried through triage, grilling, spec, implement, open-pr and verify. Use when the user states a goal they want carried out end to end."
 disable-model-invocation: true
 ---
 
 # Goal
+
+## Where the records go
+
+Run `node ${CLAUDE_PLUGIN_ROOT}/scripts/records.mjs` in the checkout. The first of these that applies decides:
+
+1. The person said "local" or "GitHub" for this run.
+2. They gave a tracking Issue's number (GitHub) or a record's name (local).
+3. `mode` in the output.
+4. `mode` is `null`: ask which one, recommending local, and save the answer with `node ${CLAUDE_PLUGIN_ROOT}/scripts/records.mjs --set <local|github>`.
+
+Say it first, in one line: `Records: local (.macro-loop/)` or `Records: GitHub (<owner>/<repo>)`. If the script fails, stop and show its error.
+
+**Local:** run the script with `--prepare`, which makes the folder and changes no saved choice. Then read `${CLAUDE_PLUGIN_ROOT}/reference/local.md` with the Read tool and follow it instead of everything below.
+
+**GitHub:** go on here.
+
+## The GitHub run
 
 Take one goal from words to verified draft PRs. The person answers questions about the goal once; everything below the goal is settled by you, and recorded.
 

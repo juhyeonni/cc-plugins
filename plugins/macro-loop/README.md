@@ -16,8 +16,7 @@ Any stage can be the entry point. When a stage's input is missing, the skill war
 
 | Skill | What it does | Leaves behind |
 |---|---|---|
-| `/macro-loop:init` | Optional setup: labels, bug and feature Issue templates, `.github/macro-loop.json`, and `.macro-loop/` in `.gitignore` | Labels and files |
-| `/macro-loop:quick` | For a small task, without GitHub: agrees two or three acceptance criteria, implements, and records evidence for each. Self-checked, not verified; a review only when you ask. See [Quick](#quick) | A record under `.macro-loop/`, uncommitted changes |
+| `/macro-loop:init` | Optional setup: asks where the records go. Local: a `.macro-loop/` folder git ignores. GitHub: labels, bug and feature Issue templates, `.github/macro-loop.json`, and `.macro-loop/` in `.gitignore` | A folder, or labels and files |
 | `/macro-loop:status` | Shows every open Issue and PR with its stage, what a person does next, and one recommended step | Nothing (read-only) |
 | `/macro-loop:next` | Takes one Issue through the stages in order, calling each skill, and stops where a person has to act | What each stage leaves behind |
 | `/macro-loop:triage` | Proposes a priority, a state and a source for each Issue, and applies them after approval. Given a request in plain words instead of an Issue number, it opens the Issue, already triaged | Labels, and new Issues |
@@ -30,11 +29,11 @@ Any stage can be the entry point. When a stage's input is missing, the skill war
 | `/macro-loop:open-pr` | Pushes the branch and opens a draft PR with `Closes #n`, asking first unless you asked for the push | A draft PR |
 | `/macro-loop:verify` | Judges the PR against the spec in fresh-context subagents and posts PASS or NEEDS-FIX; after a PASS, runs Claude Code's `/security-review` in the background and posts its findings apart | PR comments |
 | `/macro-loop:execute` | Takes one or more Issues that are ready for implement, open-pr or verify, asks every question first, then implements, opens draft PRs and verifies them in parallel, and reports one row per Issue | Commits, draft PRs and PR comments |
-| `/macro-loop:goal` | Interviews you about a goal only, then carries the resulting Issues through every stage without asking for implementation details, and stops at the merge | A tracking Issue, child Issues, draft PRs and a summary comment |
+| `/macro-loop:goal` | Takes a goal to draft PRs and stops at the merge. With local records: a spec you approve once, its tasks, and one draft PR. With GitHub records: carries the resulting Issues through every stage without asking for implementation details. See [Local records](#local-records) | Local: a record under `.macro-loop/`, commits, a draft PR. GitHub: a tracking Issue, child Issues, draft PRs and a summary comment |
 
 `/macro-loop:next #12` runs those stages for you in order, and `/macro-loop:execute 12 15 18` runs the machine stages for several Issues at once. A NEEDS-FIX goes back to `implement`, or straight to `verify` when the spec was edited after that verdict, until `stage.mjs` says `stop` (three verdicts, the newest NEEDS-FIX); then a person decides. An open PR that conflicts with its base, or whose files the base changed since it branched off, also goes back to `implement`, which merges the base in and sends it to `verify` again.
 
-`init`, `quick`, `next`, `goal` and `execute` start only from their slash command. The other skills also start from plain words, or when another skill hands over to them.
+`init`, `next`, `goal` and `execute` start only from their slash command. The other skills also start from plain words, or when another skill hands over to them.
 
 ## Walkthrough
 
@@ -54,11 +53,18 @@ Not sure what to type next? `/macro-loop:status` shows every open Issue and PR, 
 
 If an Issue is labelled `needs-info`, a triage comment on the Issue asks you questions. Answer in a comment on that Issue. Nothing starts by itself: the maintainer runs `/macro-loop:next #12` or `/macro-loop:triage #12` to pick the answer up.
 
-## Quick
+## Local records
 
-`/macro-loop:quick <task>` is the short path for small or throwaway work, in any local project, with or without a GitHub repo. It asks you to approve the criteria once, then implements and shows evidence for each. It opens no Issue or PR and runs no verifier, so its result is **self-checked**, never a PASS. Ask for a review and a fresh-context reviewer reads the criteria and the diff.
+`/macro-loop:goal <goal>` can keep its records in `.macro-loop/` instead of GitHub Issues. `init`, or the first `goal` run, asks which; your choice is saved for this repo and only for you. Every run says first where its records go, and "local" or "GitHub" in the request overrides it once.
 
-It records each run in `.macro-loop/<date>-<slug>.md`, in a folder that ignores itself. `/macro-loop:quick <record name>` continues an unfinished one. Outside git it offers `git init`; without it there is no diff and no review.
+1. It researches what it can and asks, once, only what blocks the work and you alone can decide.
+2. It writes the spec and shows what a yes approves, such as the push and the draft PR. On your yes it sets Claude Code's own `/goal`, so the session goes on by itself until the criteria are met, 20 turns have passed, or it has a question for you. `/goal clear` stops it.
+3. It turns the criteria into implementation and test tasks, commits per task, and records evidence for each criterion.
+4. When every check passes, it opens one draft PR. In a fork, or without push access, it shows you the PR body and pushes nothing.
+
+The result is **self-checked**, never a PASS. The folder ignores itself, so nothing shows in `git status`; it also has no backup. `/macro-loop:goal` with no argument lists unfinished records.
+
+`/macro-loop:quick` is replaced by this and goes away in the next release.
 
 ## Contents
 
@@ -76,10 +82,13 @@ It records each run in `.macro-loop/<date>-<slug>.md`, in a folder that ignores 
 | `scripts/execute.mjs` | Picks the Issues `execute` runs and the stage each starts at, and renders its report. |
 | `workflows/execute-run.js` | The saved workflow `execute` runs: implement, open-pr and verify for each Issue, at its own pace. It posts no verdict. |
 | `hooks/hooks.json` | Holds the verifiers and the security reviewer to their rules with `scripts/verifier-flags.mjs` (Agent calls), `scripts/verifier-repo.mjs` (Agent calls and `execute`'s run: only for a change of the repo the session was started in), `scripts/verifier-worktree.mjs` (Bash calls) and `scripts/verifier-report.mjs` and `scripts/verifier-cleanup.mjs` (a verifier's stop), and sends a Bash call that reads the plugin's own files back to the Read or Glob tool with `scripts/plugin-reads.mjs`; each script's header says what it does. Every other call passes through unchanged. |
+| `hooks/goal.mjs` | The `set_goal` tool: sets `/goal` with the condition you approved. |
 | `hooks/mod.mjs`, `hooks/band.mjs` | The [band](BAND.md): a row above the prompt for each Issue the session worked on. It only observes. |
 | `reference/github.md` | GitHub REST calls, markers, and which comments are trusted. |
 | `reference/workflow.md` | Labels, config, the warn-and-record rule, and what to do without an Issue. |
-| `reference/core.md` | The rules every skill but `quick` reads first: REST only, bodies through a file, when a post counts, trust and what `trust.mjs` prints, untrusted text. |
+| `reference/local.md` | How `goal` runs with local records. |
+| `scripts/records.mjs` | Says where the records go, and sets up `.macro-loop/`. |
+| `reference/core.md` | The rules every run but a local `goal` reads first: REST only, bodies through a file, when a post counts, trust and what `trust.mjs` prints, untrusted text. |
 | `NOTICE.md` | Upstream license and the list of derived files. |
 | `skills/open-pr/CREDITS.md` | Where the PR body template comes from. |
 
@@ -119,7 +128,7 @@ Install the `security-guidance` plugin as well. It checks code for security prob
 
 ## Requirements
 
-- A GitHub repository, and the `gh` CLI signed in to it. `quick` needs neither.
+- A GitHub repository, and the `gh` CLI signed in to it. `goal` with local records needs neither, except to open a PR.
 - Node 22 or later, for the scripts in `scripts/` and the hooks.
 - For the [band](BAND.md) only: Claude Code 2.1.287 or later (mods). Without it the band is not drawn and the rest works.
 

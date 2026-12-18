@@ -1,7 +1,8 @@
 // The band's glue (#108): turns the engine's events into band.mjs events, keeps the state in
 // module memory, and draws AbovePrompt from render() as a table, one row per Issue (D3, D17).
-// It only observes: every hook returns what its next(e) settled to, and a parse failure never
+// The band only observes: every hook here returns what its next(e) settled to, and a parse failure never
 // changes that.
+import { offerGoalTool, registerGoal } from './goal.mjs'
 import { GAP, LINK_COLUMNS, initial, reduce, render, repoOf, signature } from './band.mjs'
 
 // Color only repeats the symbol; the stage, round and time are dim (D4).
@@ -147,6 +148,8 @@ export function bashEvents(command, r, at) {
 
 /** @type {import('claude-code').Register} */
 export const register = (on) => {
+  registerGoal(on)
+
   on('skill.prompt', async ($, e, next) => {
     const r = await next(e)
     try {
@@ -187,6 +190,9 @@ export const register = (on) => {
   on('session.start', async ($, e, next) => {
     reading = null
     repo = null
+    try {
+      await offerGoalTool($)
+    } catch {}
     return next(e)
   })
 
