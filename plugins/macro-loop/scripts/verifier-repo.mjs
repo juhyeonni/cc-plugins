@@ -5,13 +5,12 @@
 // A verifier or the security reviewer starts only when its `Head` is a commit in the session's
 // repo. A workflow's agents do not pass through the Agent tool, so `execute`'s run is checked as a
 // whole: each Issue's spec comment (else its PR head, else its branch) has to be that repo's.
-// A script that calls that run's workflow, or whose workflow name cannot be read, has to be the
-// one execute.mjs prints (#413, ADR-0020).
+// A script given that run's args has to be the one execute.mjs prints (#413, ADR-0020).
 // Anything else passes through unchanged. A lookup that fails refuses the start.
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { REVIEWERS } from './identifier-lines.mjs'
-import { isWrapper, mayCallRun, WORKFLOW } from './run-wrapper.mjs'
+import { isRunArgs, isWrapper, WORKFLOW } from './run-wrapper.mjs'
 
 const input = JSON.parse(readFileSync(0, 'utf8'))
 const call = input.tool_input ?? {}
@@ -53,28 +52,49 @@ function issueProblem({ number, spec, pr, branch }) {
   return branch && !hasCommit(`refs/heads/${branch}`) ? `branch ${branch} is not in it` : null
 }
 
-const wraps = input.tool_name === 'Workflow' && mayCallRun(String(call.script ?? ''))
-const runIssues = () => (typeof call.args === 'string' ? JSON.parse(call.args) : call.args)?.issues ?? []
+// The args a Workflow call passes, or null when they are text that is not JSON.
+function workflowArgs() {
+  if (typeof call.args !== 'string') return call.args
+  try {
+    return JSON.parse(call.args)
+  } catch {
+    return null
+  }
+}
 
-function workflowProblem() {
-  for (const issue of runIssues()) {
+// What a Workflow call starts: 'run' (the run, by name or by its wrapper), 'changed' (another
+// script or a scriptPath with the run's args) or 'other'. A scriptPath wins over a name.
+function workflowKind(args) {
+  if (call.scriptPath || call.script) {
+    if (!call.scriptPath && isWrapper(call.script, args?.issues)) return 'run'
+    return isRunArgs(args) ? 'changed' : 'other'
+  }
+  return call.name === WORKFLOW ? 'run' : 'other'
+}
+
+function workflowProblem(args) {
+  if (args === null && typeof call.args === 'string') return 'its args are not JSON'
+  for (const issue of args?.issues ?? []) {
     const problem = issueProblem(issue)
     if (problem) return problem
   }
   return null
 }
 
-function problem() {
-  if (input.tool_name === 'Workflow') return wraps || call.name === WORKFLOW ? workflowProblem() : null
-  return REVIEWERS.includes(call.subagent_type) ? agentProblem() : null
+const elsewhere = (found) => found && `macro-loop: the verifiers' worktrees come from the repo this session was started in (${session}), and ${found}. Nothing was started. Start Claude Code in that repo's checkout and run it there.`
+
+// Why this call is refused, or null.
+function refusal() {
+  if (input.tool_name !== 'Workflow') return REVIEWERS.includes(call.subagent_type) ? elsewhere(agentProblem()) : null
+  const args = workflowArgs()
+  const kind = workflowKind(args)
+  if (kind === 'changed') return `macro-loop: a script that gets the args of ${WORKFLOW} has to be exactly the one execute.mjs prints for the one Issue in them (ADR-0020), and this one is not. Nothing was started. Pass that Issue's \`script\` unchanged, with its \`number\` and \`slug\` in args, and no \`scriptPath\`.`
+  return kind === 'run' ? elsewhere(workflowProblem(args)) : null
 }
 
 let reason
 try {
-  const changed = wraps && !isWrapper(call.script, runIssues())
-  const found = changed ? null : problem()
-  if (changed) reason = `macro-loop: a script that calls ${WORKFLOW} has to be exactly the one execute.mjs prints for the one Issue in its args (ADR-0020), and this one is not. Nothing was started. Pass that Issue's \`script\` unchanged, with its \`number\` and \`slug\` in args. A script for another workflow has to give its name to workflow() as one plain string.`
-  if (found) reason = `macro-loop: the verifiers' worktrees come from the repo this session was started in (${session}), and ${found}. Nothing was started. Start Claude Code in that repo's checkout and run it there.`
+  reason = refusal()
 } catch (e) {
   reason = `macro-loop could not check that this change belongs to the repo this session was started in (${session}), so nothing was started: ${e.message}`
 }

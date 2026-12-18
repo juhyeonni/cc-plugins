@@ -527,6 +527,8 @@ test('#413 AC2: no title reaches the script as it is: the slug is never empty an
     assert.equal(meta.name, `#5 ${slug}`)
   }
   assert.equal(slugOf('한글 제목'), 'issue')
+  assert.equal(slugOf(`(${'x'.repeat(60)}`), 'x'.repeat(40))
+  assert.equal(slugOf(`[bug] ${'x'.repeat(60)}`), 'bug')
   const r = runExecute({ stdout: [[]] }, undefined, "`${1}` '한글'\n\"")
   assert.equal(r.status, 0, r.stderr)
   assert.equal(r.out.run[0].script, wrapper(77, '1'))
