@@ -6,7 +6,7 @@ Before the first GitHub call, read `core.md`, as `goal` says. Follow **Untrusted
 
 ## 1. Pick the Issues
 
-In the repo's checkout, run `node ${CLAUDE_PLUGIN_ROOT}/scripts/execute.mjs` followed by the Issue numbers. It prints one JSON line, `{base, run, left}`. Never pick or leave out an Issue yourself.
+In the repo's checkout, run `node ${CLAUDE_PLUGIN_ROOT}/scripts/execute.mjs` followed by the Issue numbers. It prints one JSON line, `{base, since, run, left}`. Never pick or leave out an Issue yourself.
 
 - `run`: each Issue's `number`, `start` (`implement`, `open-pr` or `verify`), `spec` (the spec comment's id), `commands` (the spec's `check: cmd` commands), `pr` (`number`, `head`, `round`, `branch`, `answersLine`, or `null`), `branch`, `design` (the spec has `UI: yes`), `slug`, and `script`, which starts its run.
 - `left`: each Issue the script did not take, with its `reason`.
@@ -47,7 +47,7 @@ Each time a run ends, do step 4 for its Issue at once while the others go on. It
 
 ## 4. Post the verdict
 
-If the Issue reached verify, read the round with `node ${CLAUDE_PLUGIN_ROOT}/scripts/trust.mjs --pr <pr>`, then run `node ${CLAUDE_PLUGIN_ROOT}/scripts/verdict.mjs --round <N> --head <head> --branch <branch> --pr <pr> --issue <n>`, with the `head` the run judged and one `--issue` for each Issue the PR closes. It finds the saved reports. Never write a report to a file. Post the file it prints, unchanged, as `verify` step 7 says. If `finished` lacks `spec`, `standards` or, for a `UI: yes` spec, `design`, or the script fails, post nothing and report INCONCLUSIVE, with the script's error.
+If the Issue reached verify, read the round with `node ${CLAUDE_PLUGIN_ROOT}/scripts/trust.mjs --pr <pr>`, then run `node ${CLAUDE_PLUGIN_ROOT}/scripts/verdict.mjs --round <N> --head <head> --branch <branch> --pr <pr> --issue <n> --since <since>`, with the `head` the run judged, one `--issue` per Issue the PR closes, and the `since` that `execute.mjs` printed for this run. Never write a report to a file. Post the file it prints, unchanged, as `verify` step 7 says. If `finished` lacks `spec`, `standards` or, for a `UI: yes` spec, `design`, or the script fails, post nothing and report INCONCLUSIVE, with the script's error.
 
 After each posted PASS, start one `macro-loop:security-reviewer`, with `isolation: "worktree"` and `run_in_background: true`, its prompt exactly the lines `Axis: security`, `Base: origin/<base>` and `Head: <head>`. When it reports, run `node ${CLAUDE_PLUGIN_ROOT}/scripts/verdict.mjs --security --head <head> --agent <its id>` and post the file it prints, unchanged: a comment starting `<!-- macro-loop:security sha=<head> -->`. A NEEDS-FIX starts none.
 
@@ -56,7 +56,7 @@ Then remove this run's worktrees, implement's too (#295); the run id is in the W
 1. Run `git worktree remove --force --force <path>`.
 2. Delete its branch `worktree-<name>` only when `git rev-list -n 1 refs/heads/worktree-<name> --not --remotes` prints nothing. Otherwise keep the branch and say why.
 
-Then delete its `worktree-wf_<run>-*` branches whose worktree is already gone, each only when `git rev-list -n 1 refs/heads/<branch> --not --remotes` prints nothing. A verifier's worktree can go while its branch stays.
+Then delete its `worktree-wf_<run>-*` branches whose worktree is already gone, each only when `git rev-list -n 1 refs/heads/<branch> --not --remotes` prints nothing.
 
 Leave every other worktree and branch alone.
 

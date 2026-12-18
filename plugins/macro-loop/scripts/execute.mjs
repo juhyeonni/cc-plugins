@@ -2,8 +2,9 @@
 // Picks the Issues one `goal` run carries (#111) and renders its report. Which Issues run, and from
 // which stage, is decided here in code, from the stages stage.mjs gives (#39).
 //
-//   node execute.mjs [<n> ...]      the candidates, as one JSON line: {run, left}. Each one in `run`
-//                                   has the `script` that starts its own workflow run (#413)
+//   node execute.mjs [<n> ...]      the candidates, as one JSON line: {base, since, run, left}. Each one in
+//                                   `run` has the `script` that starts its own workflow run (#413);
+//                                   `since` is the time this ran, for verdict.mjs --since (#426)
 //   node execute.mjs --report <file> the report table for the results in <file> (JSON)
 //
 // Run it in the repo's checkout, like stage.mjs. It reads only. On any failure it prints
@@ -118,6 +119,7 @@ function decide(argv) {
   if (!positionals.every((p) => /^#?\d+$/.test(p))) throw new Error('Issue numbers only, such as 61 or #61')
   const given = positionals.length ? positionals.map((p) => Number(p.replace('#', ''))) : null
 
+  const since = new Date().toISOString()
   const ctx = runContext()
   const issues = list('repos/{owner}/{repo}/issues?state=open&per_page=100').filter((i) => !i.pull_request)
   const wanted = given ? issues.filter((i) => given.includes(i.number)) : issues
@@ -153,7 +155,7 @@ function decide(argv) {
     } else r.pr = null
     r.branch = r.pr?.branch ?? branchOf(r.number)
   }
-  return `${JSON.stringify({ base: ctx.defaultBranch, run, left })}\n`
+  return `${JSON.stringify({ base: ctx.defaultBranch, since, run, left })}\n`
 }
 
 if (isMain(import.meta.url)) {
