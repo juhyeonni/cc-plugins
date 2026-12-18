@@ -15,7 +15,7 @@ const { readManifests, listedPlugins, syncMarketplace, readmeBlock } = await imp
 const man = (n) => ({ dir: n, name: n, description: `${n} does x. More.`, requirements: '—', version: '1.0.0' })
 
 test('fixture: an unlisted plugin stays out of block and marketplace', () => {
-  const m = { name: 'mk', plugins: [{ name: 'a', extra: 1 }, { name: 'b' }] }
+  const m = { name: 'mk', plugins: [{ name: 'a', extra: 1, category: 'session' }, { name: 'b', category: 'development' }] }
   const listed = listedPlugins(m, [man('a'), man('b'), man('unlisted')])
   const block = readmeBlock(m.name, listed)
   assert.match(block, /\[a\]/)
@@ -24,6 +24,23 @@ test('fixture: an unlisted plugin stays out of block and marketplace', () => {
   const synced = syncMarketplace(m, listed)
   assert.deepEqual(synced.plugins.map((p) => p.name), ['a', 'b'])
   assert.equal(synced.plugins[0].extra, 1)
+  assert.equal(synced.plugins[0].category, 'session')
+})
+
+test('fixture: plugins are grouped by category, empty categories left out', () => {
+  const m = { plugins: [{ name: 'a', category: 'session' }, { name: 'b', category: 'development' }] }
+  const block = readmeBlock('mk', listedPlugins(m, [man('a'), man('b')]))
+  const at = ['### Development', '[b]', '### Session', '[a]'].map((s) => block.indexOf(s))
+  assert.ok(at.every((i) => i >= 0))
+  assert.deepEqual(at, [...at].sort((x, y) => x - y))
+  assert.ok(!block.includes('### Deliverables'))
+})
+
+test('fixture: a missing or unknown category throws and names the plugin', () => {
+  for (const category of [undefined, 'typo']) {
+    const m = { plugins: [{ name: 'a', category }] }
+    assert.throws(() => readmeBlock('mk', listedPlugins(m, [man('a')])), /: a$/)
+  }
 })
 
 const m = JSON.parse(read('.claude-plugin/marketplace.json'))
