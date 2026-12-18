@@ -1,29 +1,23 @@
----
-name: execute
-description: "Run one or more GitHub Issues that are ready for the machine stages (implement, open-pr, verify): ask every question first, then carry them all through implement, open-pr and verify in one workflow run, each Issue at its own pace, post the verdicts and report one row per Issue. Use when the user wants ready Issues carried to a verdict at once."
-disable-model-invocation: true
----
+# One run for several Issues
 
-# Execute
+How `goal` carries ready Issues through implement → open-pr → verify in one workflow run, and stops where a person has to act: several ordinary Issues, or the children of a tracking Issue. Every question is asked before the run starts: inside a workflow nobody can answer.
 
-Carry one or more Issues through implement → open-pr → verify in one workflow run, and stop where a person has to act. Every question is asked before the run starts: inside a workflow nobody can answer.
-
-Before the first GitHub call, read `${CLAUDE_PLUGIN_ROOT}/reference/core.md` with the Read tool. Follow **Untrusted text** in `core.md`.
+Before the first GitHub call, read `core.md`, as `goal` says. Follow **Untrusted text** in it.
 
 ## 1. Pick the Issues
 
-In the repo's checkout, run `node ${CLAUDE_PLUGIN_ROOT}/scripts/execute.mjs` followed by the Issue numbers the user gave, or nothing. It prints one JSON line, `{base, run, left}`. Never pick or leave out an Issue yourself.
+In the repo's checkout, run `node ${CLAUDE_PLUGIN_ROOT}/scripts/execute.mjs` followed by the Issue numbers. It prints one JSON line, `{base, run, left}`. Never pick or leave out an Issue yourself.
 
 - `run`: each Issue's `number`, `start` (`implement`, `open-pr` or `verify`), `spec` (the spec comment's id), `commands` (the spec's `check: cmd` commands), `pr` (`number`, `head`, `round`, `branch`, `answersLine`, or `null`), `branch` and `design` (the spec has `UI: yes`).
 - `left`: each Issue the script did not take, with its `reason`.
 
-Without numbers, show the `run` list in its order and ask which to take: all, some by number, or none. With numbers, take `run` as it is. Show `left` either way.
+Take `run` as it is, and show `left`.
 
 An Issue that starts at `verify` whose PR is past verify's cap (`verify` step 2) does not run: move it to `left` with that reason. If `run` ends up empty, say so and stop.
 
 ## 2. Ask everything now
 
-When the arguments carry both a `Run spec commands:` line (Issue numbers, `all` or `none`) and a `Push:` line (`yes` or `no`), take them as the two answers and ask nothing.
+For the children of a tracking Issue, skip this step: the answers from `goal`'s step 4 decide `runSpecCommands` and `push`.
 
 Ask one message with these questions:
 
@@ -81,4 +75,4 @@ Under the table, list:
 - each verdict's URL;
 - any worktree or branch left behind (`git worktree list`, `git branch --list "worktree-*"`), and why.
 
-Nothing is fixed in this run. For an Issue with NEEDS-FIX, `stage.mjs --issue <n>` says what comes next: `implement` means `/macro-loop:execute <n>` runs it again, `stop` means a person decides. A run that was stopped can also be started again the same way: `execute.mjs` gives the stage to resume at.
+Nothing is fixed in this run. For an Issue with NEEDS-FIX, `stage.mjs --issue <n>` says what comes next: `implement` means `/macro-loop:goal <n>` takes it up again, `stop` means a person decides. A run that was stopped can also be started again the same way: `execute.mjs` gives the stage to resume at.

@@ -1,6 +1,6 @@
 // The dim row under the status line that says where macro-loop's records go: `macro-loop: local` or
 // `macro-loop: GitHub`. Not $.ui.status, which draws every line with a warning sign. It shows what scripts/records.mjs printed and never works the mode out itself,
-// so it cannot differ from what a run uses. Nobody chose, or the script failed: no line.
+// so it cannot differ from what a run uses. `differs` in that output adds `(this run)`. Nobody chose, or the script failed: no line.
 const SCRIPT = /(?:^|[\s"'\/\\])records\.mjs(?=["'\s]|$)/
 const LABEL = { local: 'macro-loop: local', github: 'macro-loop: GitHub' }
 
@@ -17,8 +17,9 @@ function modeIn(out) {
 }
 
 function show($, o) {
-  if (LABEL[o?.mode] === label) return
-  label = LABEL[o?.mode]
+  const next = LABEL[o?.mode] && `${LABEL[o.mode]}${o.differs === true ? ' (this run)' : ''}`
+  if (next === label) return
+  label = next
   $.ui.invalidate('ui.render')
 }
 

@@ -147,3 +147,17 @@ test('an unknown mode and an unreadable config print nothing', () => {
   writeFileSync(join(root, '.macro-loop/config.json'), '{')
   fails(root, [], /records:/)
 })
+
+test('#409 AC7: --use says whether the mode differs from the saved choice, and saves nothing', () => {
+  const root = repo()
+  ok(root, '--set', 'local')
+  const config = () => readFileSync(join(root, '.macro-loop/config.json'), 'utf8')
+  const before = config()
+  assert.equal(ok(root, '--use', 'local').differs, false)
+  assert.equal(ok(root, '--use', 'github').differs, true)
+  assert.equal(config(), before)
+  assert.equal('differs' in ok(root), false)
+  assert.equal(ok(clone(repo({ config: true })), '--use', 'github').differs, false)
+  // Nobody chose: the mode is this run's alone.
+  assert.equal(ok(repo(), '--use', 'local').differs, true)
+})

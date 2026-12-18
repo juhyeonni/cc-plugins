@@ -17,7 +17,6 @@ Any stage can be the entry point. When a stage's input is missing, the skill war
 | Skill | What it does | Leaves behind |
 |---|---|---|
 | `/macro-loop:init` | Optional setup: asks where the records go. Local: a `.macro-loop/` folder git ignores. GitHub: labels, bug and feature Issue templates, `.github/macro-loop.json`, and `.macro-loop/` in `.gitignore` | A folder, or labels and files |
-| `/macro-loop:next` | Takes one Issue through the stages in order, calling each skill, and stops where a person has to act | What each stage leaves behind |
 | `/macro-loop:triage` | Proposes a priority, a state and a source for each Issue, and applies them after approval. Given a request in plain words instead of an Issue number, it opens the Issue, already triaged | Labels, and new Issues |
 | `/macro-loop:grilling` | Interviews you until every decision is settled. For a change to what a person sees, it also shows at least two placement options against the real screen, then generates three mockup images per round with the image model in `.github/macro-loop.json` and records the one you pick. Without a provider, a key or a gh with `--attach`, it asks you to upload a mockup instead | Decisions in the conversation; for a visible change, an Issue comment with the mockups, and the `UI: yes`, `Placement:` and `Mockup:` lines for the spec |
 | `/macro-loop:research` | Finds references and prior art with the web tools the session has, stops when its key questions are answered with sources, and leaves a comment that names the tools used and each source. `grilling` calls it for its researchable questions; it is not a stage | An Issue comment with findings, sources, Gaps and the tools used |
@@ -25,12 +24,23 @@ Any stage can be the entry point. When a stage's input is missing, the skill war
 | `/macro-loop:implement` | Builds what the spec asks for, commits, and hands over to `open-pr` and `verify` | Commits |
 | `/macro-loop:open-pr` | Pushes the branch and opens a draft PR with `Closes #n`, asking first unless you asked for the push | A draft PR |
 | `/macro-loop:verify` | Judges the PR against the spec in fresh-context subagents and posts PASS or NEEDS-FIX; after a PASS, runs Claude Code's `/security-review` in the background and posts its findings apart | PR comments |
-| `/macro-loop:execute` | Takes one or more Issues that are ready for implement, open-pr or verify, asks every question first, then implements, opens draft PRs and verifies them in parallel, and reports one row per Issue | Commits, draft PRs and PR comments |
-| `/macro-loop:goal` | Takes a goal to draft PRs and stops at the merge. With local records: a spec you approve once, its tasks, and one draft PR. With GitHub records: carries the resulting Issues through every stage without asking for implementation details. See [Local records](#local-records) | Local: a record under `.macro-loop/`, commits, a draft PR. GitHub: a tracking Issue, child Issues, draft PRs and a summary comment |
+| `/macro-loop:goal` | The one command that carries work forward, up to the merge: a goal in words, a tracking Issue, or ordinary Issues. See [Carry work forward](#carry-work-forward) | Local: a record under `.macro-loop/`, commits, a draft PR. GitHub: what each stage leaves behind, and for a goal a tracking Issue, child Issues and a summary comment |
 
-`/macro-loop:next #12` runs those stages for you in order, and `/macro-loop:execute 12 15 18` runs the machine stages for several Issues at once. A NEEDS-FIX goes back to `implement`, or straight to `verify` when the spec was edited after that verdict, until `stage.mjs` says `stop` (three verdicts, the newest NEEDS-FIX); then a person decides. An open PR that conflicts with its base, or whose files the base changed since it branched off, also goes back to `implement`, which merges the base in and sends it to `verify` again.
+`init` and `goal` start only from their slash command. The other skills also start from plain words, or when another skill hands over to them.
 
-`init`, `next`, `goal` and `execute` start only from their slash command. The other skills also start from plain words, or when another skill hands over to them.
+### Carry work forward
+
+What `/macro-loop:goal` does follows from what you give it:
+
+| You type | What happens |
+|---|---|
+| `/macro-loop:goal <goal>` | A new goal, taken to draft PRs. With local records: a spec you approve once, its tasks, and one draft PR. With GitHub records: Issues carried through every stage without asking for implementation details |
+| `/macro-loop:goal 40` (a tracking Issue) | Resumes that goal |
+| `/macro-loop:goal 12` | Takes the Issue through its stages in order, from the one it is at, and stops where you have to act |
+| `/macro-loop:goal 12 15 18` | Asks every question once, then implements, opens draft PRs and verifies the ready ones together; the others are reported with the reason |
+| `/macro-loop:goal local <goal>` | Keeps this one run's records in `.macro-loop/`, whatever you chose before; `github` does the opposite. See [Local records](#local-records) |
+
+A NEEDS-FIX goes back to `implement`, or straight to `verify` when the spec was edited after that verdict, until `stage.mjs` says `stop` (three verdicts, the newest NEEDS-FIX); then a person decides. An open PR that conflicts with its base, or whose files the base changed since it branched off, also goes back to `implement`, which merges the base in and sends it to `verify` again.
 
 ## Walkthrough
 
@@ -46,13 +56,13 @@ One Issue, from request to merge. Install the plugin first (see [Install](#insta
    - PASS: a security review follows and posts its own comment. It never changes the verdict. To fix a finding before you merge, ask Claude in plain words to fix it on the PR's branch and push, then type `/macro-loop:verify #<PR number>` for the new commit. The security review does not run again by itself: to have the new commit reviewed, type `/macro-loop:verify security` on the PR's branch.
 7. **Merge.** Read the verdict, do the checks it marks as manual, mark the draft "Ready for review", and merge. Claude does not merge. If a manual check fails, do not merge: tell Claude what failed, ask it to fix it on the PR's branch and push, and verify again.
 
-Instead of typing each command, `/macro-loop:next #12` takes the Issue from the stage it is at now, skipping the finished ones, and stops where you have to act.
+Instead of typing each command, `/macro-loop:goal #12` takes the Issue from the stage it is at now, skipping the finished ones, and stops where you have to act.
 
-If an Issue is labelled `needs-info`, a triage comment on the Issue asks you questions. Answer in a comment on that Issue. Nothing starts by itself: the maintainer runs `/macro-loop:next #12` or `/macro-loop:triage #12` to pick the answer up.
+If an Issue is labelled `needs-info`, a triage comment on the Issue asks you questions. Answer in a comment on that Issue. Nothing starts by itself: the maintainer runs `/macro-loop:goal #12` or `/macro-loop:triage #12` to pick the answer up.
 
 ## Local records
 
-`/macro-loop:goal <goal>` can keep its records in `.macro-loop/` instead of GitHub Issues. `init`, or the first `goal` run, asks which; your choice is saved for this repo and only for you. In the terminal, a row under the status line, `macro-loop: local` or `macro-loop: GitHub`, always shows where they go; with no choice made there is no row. "Local" or "GitHub" in the request overrides it for one run, and the line follows.
+`/macro-loop:goal <goal>` can keep its records in `.macro-loop/` instead of GitHub Issues. `init`, or the first `goal` run, asks which; your choice is saved for this repo and only for you. In the terminal, a row under the status line, `macro-loop: local` or `macro-loop: GitHub`, always shows where they go; with no choice made there is no row. To override it for one run, put `local` or `github` first: `/macro-loop:goal local <goal>`. While that run uses another place than your saved choice, the row says so: `macro-loop: local (this run)`.
 
 1. It researches what it can and asks, once, only what blocks the work and you alone can decide.
 2. It writes the spec and shows what a yes approves, such as the push and the draft PR. On your yes it sets Claude Code's own `/goal`, so the session goes on by itself until the criteria are met, 20 turns have passed, or it has a question for you. `/goal clear` stops it.
@@ -79,22 +89,24 @@ It only reads, and prints one JSON line. `missedPass` is the bugs `verify` misse
 | `skills/spec/WRITING-RULES.md` | How to write a spec that stays true and can be checked. |
 | `skills/init/templates/` | Issue templates and the default config file. |
 | `agents/verifier.md` | The fresh-context verifier `verify` runs, one per axis. |
-| `agents/security-reviewer.md` | Runs Claude Code's bundled `/security-review` on the PR's diff, once per PR after a PASS, in the background, for `verify` and `execute`. |
+| `agents/security-reviewer.md` | Runs Claude Code's bundled `/security-review` on the PR's diff, once per PR after a PASS, in the background, for `verify` and `goal`. |
 | `scripts/trust.mjs` | Decides trust in code: the config on the default branch, the trusted logins, an Issue's spec, and a PR's author, last verdict and round. |
 | `scripts/spec-check.mjs` | Names the decisions in a spec draft that no criterion covers and no `No check:` note excuses, before `spec` publishes it. |
-| `scripts/verdict.mjs` | Decides the verdict and writes the comment `verify` and `execute` post, from the verifiers' reports; with `--security`, writes the security review's comment. |
+| `scripts/verdict.mjs` | Decides the verdict and writes the comment `verify` and `goal` post, from the verifiers' reports; with `--security`, writes the security review's comment. |
 | `scripts/mockup.mjs` | Generates the three mockup images of one round with the configured provider's image API. |
-| `scripts/execute.mjs` | Picks the Issues `execute` runs and the stage each starts at, and renders its report. |
+| `scripts/execute.mjs` | Picks the Issues one `goal` run carries and the stage each starts at, and renders its report. |
 | `scripts/outcomes.mjs` | Counts how verify's verdicts turned out. Run by hand: see [How the verdicts turn out](#how-the-verdicts-turn-out). |
-| `workflows/execute-run.js` | The saved workflow `execute` runs: implement, open-pr and verify for each Issue, at its own pace. It posts no verdict. |
-| `hooks/hooks.json` | Holds the verifiers and the security reviewer to their rules with `scripts/verifier-flags.mjs` (Agent calls), `scripts/verifier-repo.mjs` (Agent calls and `execute`'s run: only for a change of the repo the session was started in), `scripts/verifier-worktree.mjs` (Bash calls) and `scripts/verifier-report.mjs` and `scripts/verifier-cleanup.mjs` (a verifier's stop), and sends a Bash call that reads the plugin's own files back to the Read or Glob tool with `scripts/plugin-reads.mjs`; each script's header says what it does. Every other call passes through unchanged. |
-| `hooks/mode.mjs` | The `macro-loop: local` or `macro-loop: GitHub` row under the status line. |
+| `workflows/execute-run.js` | The saved workflow `goal` runs for ready Issues: implement, open-pr and verify for each Issue, at its own pace. It posts no verdict. |
+| `hooks/hooks.json` | Holds the verifiers and the security reviewer to their rules with `scripts/verifier-flags.mjs` (Agent calls), `scripts/verifier-repo.mjs` (Agent calls and `goal`'s workflow run: only for a change of the repo the session was started in), `scripts/verifier-worktree.mjs` (Bash calls) and `scripts/verifier-report.mjs` and `scripts/verifier-cleanup.mjs` (a verifier's stop), and sends a Bash call that reads the plugin's own files back to the Read or Glob tool with `scripts/plugin-reads.mjs`; each script's header says what it does. Every other call passes through unchanged. |
+| `hooks/mode.mjs` | The `macro-loop: local` or `macro-loop: GitHub` row under the status line, ending in `(this run)` when one run uses another place than the saved choice. |
 | `hooks/goal.mjs` | The `set_goal` tool: sets `/goal` with the condition you approved. |
 | `hooks/mod.mjs`, `hooks/band.mjs` | The [band](BAND.md): a row above the prompt for each Issue the session worked on. It only observes. |
 | `reference/github.md` | GitHub REST calls, markers, and which comments are trusted. |
 | `reference/workflow.md` | Labels, config, the warn-and-record rule, and what to do without an Issue. |
 | `reference/ui-placement.md`, `reference/mockup.md` | How `grilling` settles where a visible change goes, and its mockups. Read only for a visible change. |
 | `reference/local.md` | How `goal` runs with local records. |
+| `reference/one-issue.md` | How `goal` takes one Issue through its stages. |
+| `reference/run.md` | How `goal` carries several ready Issues in one workflow run. |
 | `scripts/records.mjs` | Says where the records go, and sets up `.macro-loop/`. |
 | `reference/core.md` | The rules every run but a local `goal` reads first: REST only, bodies through a file, when a post counts, trust and what `trust.mjs` prints, untrusted text. |
 | `NOTICE.md` | Upstream license and the list of derived files. |

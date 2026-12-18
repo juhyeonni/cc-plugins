@@ -13,14 +13,12 @@ const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '../../plugins/macr
 const BUDGETS = {
   'agents/security-reviewer.md': 3176,
   'agents/verifier.md': 18600,
-  'skills/execute/SKILL.md': 10050,
-  // Counts both runs; a run reads the rules of one, local.md or core.md and the files it names (ADR-0023).
-  'skills/goal/SKILL.md': 27400,
+  // Counts every input's files; a run reads only its own: local.md, or core.md and the files it needs (ADR-0023, #409).
+  'skills/goal/SKILL.md': 32600,
   // Counts the two UI reference files, which a run reads only for a visible change (#408).
   'skills/grilling/SKILL.md': 27450,
   'skills/implement/SKILL.md': 13000,
   'skills/init/SKILL.md': 8900,
-  'skills/next/SKILL.md': 9675,
   'skills/open-pr/SKILL.md': 14594,
   'skills/research/SKILL.md': 11500,
   'skills/spec/SKILL.md': 20350,
@@ -46,6 +44,18 @@ test('a load set is the file, the references it names and the files it links', (
 
 test('every skill and the verifier is within its budget', () => {
   assert.deepEqual(overBudget(PLUGIN, BUDGETS), [])
+})
+
+test('#409 AC3: goal says what each input does and names the file it reads for it, and each file exists', () => {
+  const goal = 'skills/goal/SKILL.md'
+  const set = loadSet(PLUGIN, goal)
+  for (const f of ['reference/local.md', 'reference/one-issue.md', 'reference/run.md']) assert.ok(set.includes(f), f)
+  for (const f of set) assert.ok(existsSync(join(PLUGIN, f)), f)
+  const row = (input) => readFileSync(join(PLUGIN, goal), 'utf8').split('\n').find((l) => l.startsWith(`| ${input} |`)) ?? ''
+  assert.match(row('Words'), /new goal.*local\.md/)
+  assert.match(row('One tracking Issue'), /Resume/)
+  assert.match(row('One ordinary Issue'), /reference\/one-issue\.md/)
+  assert.match(row('Several Issues'), /reference\/run\.md/)
 })
 
 test('#408 AC2: grilling loads both UI reference files, and only for a visible change', () => {

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Picks the Issues `execute` runs (#111) and renders its report. Which Issues run, and from
+// Picks the Issues one `goal` run carries (#111) and renders its report. Which Issues run, and from
 // which stage, is decided here in code, from the stages stage.mjs gives (#39).
 //
 //   node execute.mjs [<n> ...]      the candidates, as one JSON line: {run, left}
@@ -79,7 +79,7 @@ function person(e) {
   if (failed) return 'Read why and decide'
   const v = e.verify?.verdict
   if (v === 'PASS') return 'Read the verdict, mark the draft PR "Ready for review", then merge it'
-  if (v === 'NEEDS-FIX') return `Read the verdict, then run \`/macro-loop:execute ${e.number}\` to fix it`
+  if (v === 'NEEDS-FIX') return `Read the verdict, then run \`/macro-loop:goal ${e.number}\` to fix it`
   if (v === 'INCONCLUSIVE') return 'Fix what kept the checks from running, then verify again'
   return 'Read why and decide'
 }

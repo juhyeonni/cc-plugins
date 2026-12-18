@@ -402,11 +402,11 @@ test('a row names the round of the verdict it describes; verify names the round 
   assert.notDeepEqual(line({ verdicts: 0, head: 'a1b2c3d4e5' }), line({ verdicts: 0, head: 'f6e5d4c3b2' }))
 })
 
-test('skills: goal and execute keep no NEEDS-FIX rule of their own; stage.mjs decides (#193)', () => {
-  const text = (n) => readFileSync(join(ROOT, `plugins/macro-loop/skills/${n}/SKILL.md`), 'utf8')
-  assert.doesNotMatch(text('execute'), /after a person has read the verdict|nothing was fixed automatically/i)
-  assert.doesNotMatch(text('goal'), /third NEEDS-FIX|never fix a NEEDS-FIX/i)
-  assert.match(text('goal'), /stage\.mjs/)
+test('skills: goal and its run keep no NEEDS-FIX rule of their own; stage.mjs decides (#193)', () => {
+  const text = (f) => readFileSync(join(ROOT, 'plugins/macro-loop', f), 'utf8')
+  assert.doesNotMatch(text('reference/run.md'), /after a person has read the verdict|nothing was fixed automatically/i)
+  assert.doesNotMatch(text('skills/goal/SKILL.md'), /third NEEDS-FIX|never fix a NEEDS-FIX/i)
+  assert.match(text('skills/goal/SKILL.md'), /stage\.mjs/)
 })
 
 // A PR whose newest verdict is NEEDS-FIX for its head, after `rounds` verdicts, with the spec last updated at `specAt` (#316).

@@ -1,18 +1,10 @@
----
-name: next
-description: "Take one GitHub Issue through the stages in order, calling each skill (triage, grilling, spec, implement, open-pr, verify), and stop where a person has to act: an interview, an answer from the requester, the merge. Use when the user asks to carry an Issue forward."
-disable-model-invocation: true
----
+# One Issue
 
-# Next
+How `goal` carries one ordinary Issue forward: find its next stage, run it, find the next, and stop where a person has to act. `goal` also follows this for the early stages of each child of a tracking Issue.
 
-Carry one Issue forward: find its next stage, run it, find the next, and stop where a person has to act.
+Before the first GitHub call, read `core.md`, as `goal` says. Follow **Untrusted text** in it.
 
-Before the first GitHub call, read `${CLAUDE_PLUGIN_ROOT}/reference/core.md` with the Read tool. Follow **Untrusted text** in `core.md`.
-
-Write every comment a person reads by `${CLAUDE_PLUGIN_ROOT}/reference/writing.md`.
-
-Use the Issue number the user gave. Without one, ask for it. Do not pick an Issue yourself.
+Never pick an Issue yourself.
 
 ## Each round
 
@@ -28,7 +20,7 @@ Tell the user, in one line, what each round is about to do.
 |---|---|
 | `triage` | Call the Skill tool for `macro-loop:triage` with the Issue. |
 | `grilling` | Call `macro-loop:grilling` with the Issue. If `why` says "then spec", call `macro-loop:spec` right after it, without a second interview. If the Issue is `needs-decision` or `needs-info`, see **Recording what was settled**. |
-| `goal` | Follow the **Resume** section of `macro-loop:goal` for this Issue, written once there. |
+| `goal` | It is a tracking Issue: follow **Resume** in `goal` for it. |
 | `implement` | Call `macro-loop:implement`. It hands over to `open-pr` and `verify` itself. |
 | `open-pr` | Call `macro-loop:open-pr`. |
 | `verify` | Call `macro-loop:verify`. |
@@ -44,7 +36,7 @@ When the Issue is small (see **Short route** in `workflow.md`), take the short r
 
 ## Questions belong to the skills
 
-When your arguments carry an `Unattended: #<t>` line, put it in the arguments of every skill you call. A skill asks its own questions: command approval, a `skipped:*` warning, a push, a branch it will not switch. Pass each one to the user as the skill asked it. Never answer for the user, and never add a `skipped:*` label yourself. If the user does not answer, or a skill stops to ask, stop. `implement`'s rules about branches and uncommitted changes apply: do not work around them.
+A skill asks its own questions: command approval, a `skipped:*` warning, a push, a branch it will not switch. Pass each one to the user as the skill asked it. Never answer for the user, and never add a `skipped:*` label yourself. If the user does not answer, or a skill stops to ask, stop. `implement`'s rules about branches and uncommitted changes apply: do not work around them.
 
 ## A person answered
 
@@ -62,7 +54,7 @@ For `needs-info`, start the comment with `Answer:` and put what the user told yo
 
 ## Waiting for the requester
 
-When the stage is `wait`, show the questions in the Issue's newest triage note, and offer a short message the user can send the requester as it is. Say that the answer goes on the Issue as a comment, and that `next` picks the Issue up again from there.
+When the stage is `wait`, show the questions in the Issue's newest triage note, and offer a short message the user can send the requester as it is. Say that the answer goes on the Issue as a comment, and that `/macro-loop:goal <n>` picks the Issue up again from there.
 
 ## Stop
 

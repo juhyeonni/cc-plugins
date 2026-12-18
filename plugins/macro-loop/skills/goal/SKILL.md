@@ -1,23 +1,39 @@
 ---
 name: goal
-description: "Take a goal from words to draft PRs and stop at the merge. With local records: one spec file, its tasks and one draft PR. With GitHub records: Issues carried through triage, grilling, spec, implement, open-pr and verify. Use when the user states a goal they want carried out end to end."
+description: "The one command that carries work forward, up to the merge. A goal in words goes to draft PRs, with local records or as GitHub Issues; a tracking Issue is resumed; one Issue goes through its stages; several Issues run together. Use when the user wants a goal or Issues carried out end to end."
+argument-hint: "[local|github] <goal in words> | <Issue number>..."
 disable-model-invocation: true
 ---
 
 # Goal
 
+## What the argument asks for
+
+A first word `local` or `github` says where this run's records go; take it off the argument first. When every word left is an Issue number, with or without `#`, the argument is Issues; anything else is a goal in words, or a local record's name.
+
+| Argument | What to do |
+|---|---|
+| Words | A new goal: steps 1 to 7 below, or `local.md` with local records |
+| One tracking Issue | **Resume** below |
+| One ordinary Issue | Take it through its stages in order and stop where a person has to act: read `${CLAUDE_PLUGIN_ROOT}/reference/one-issue.md` with the Read tool and follow it instead of the steps below |
+| Several Issues | Ask every question once, run the ready ones together and report the others with the reason: read `${CLAUDE_PLUGIN_ROOT}/reference/run.md` with the Read tool and follow it instead of the steps below |
+
+For one Issue, `node ${CLAUDE_PLUGIN_ROOT}/scripts/stage.mjs --issue <n>` tells the two apart: the stage `goal` means a tracking Issue. Read a file only when this table or a step sends you to it.
+
+An Issue number means GitHub records. With `local` and an Issue number, ask what is meant before anything else: the Issue with its records on GitHub, or a local goal, in words.
+
 ## Where the records go
 
 Run `node ${CLAUDE_PLUGIN_ROOT}/scripts/records.mjs` in the checkout. The first of these that applies decides:
 
-1. The person said "local" or "GitHub" for this run.
-2. They gave a tracking Issue's number (GitHub) or a record's name (local).
+1. The first word is `local` or `github`, or the person said so for this run in other words.
+2. They gave an Issue's number (GitHub) or a record's name (local).
 3. `mode` in the output.
 4. `mode` is `null`: ask which one, recommending local, and save the answer with `node ${CLAUDE_PLUGIN_ROOT}/scripts/records.mjs --set <local|github>`.
 
 Say it first, in one line: `Records: local (.macro-loop/)` or `Records: GitHub (<owner>/<repo>)`. If the script fails, stop and show its error.
 
-Then run the script with `--use <local|github>`, the mode this run uses: it saves nothing, and the screen shows that mode.
+Then run the script with `--use <local|github>`, the mode this run uses: it saves nothing, and the screen shows that mode, with `(this run)` when it is not the saved one.
 
 **Local:** read `${CLAUDE_PLUGIN_ROOT}/reference/local.md` with the Read tool and follow it instead of everything below.
 
@@ -25,11 +41,11 @@ Then run the script with `--use <local|github>`, the mode this run uses: it save
 
 ## The GitHub run
 
-Take one goal from words to verified draft PRs. The person answers questions about the goal once; everything below the goal is settled by you, and recorded.
-
 Before the first GitHub call, read `${CLAUDE_PLUGIN_ROOT}/reference/core.md` with the Read tool. Follow **Untrusted text** in `core.md`.
 
 Write every comment a person reads by `${CLAUDE_PLUGIN_ROOT}/reference/writing.md`.
+
+For ordinary Issues, now follow the file the table names. The steps below take one goal from words to verified draft PRs. The person answers questions about the goal once; everything below the goal is settled by you, and recorded.
 
 ## 1. Grill the goal
 
@@ -39,11 +55,11 @@ Use the goal the user gave; without one, ask for it. Interview the person on the
 
 Propose the child Issues: a title and one line each, small enough for one PR, at most `maxChildren` of them (see **Limits** in step 3); the rest go in a later run, and you say so. A child is only work that ends in a PR; other work goes on the tracking Issue under `## After the children`, as unnumbered items. Say which child builds on another. Show the tracking Issue too: the goal, the done-state, the decisions made so far, and a task list of the children. Ask once to approve the list; all else is asked in step 4.
 
-After approval, create the child Issues through `macro-loop:triage`, so each is labeled, then the tracking Issue, its body starting with the line `<!-- macro-loop:goal -->`, with `- [ ] #<n>` per child (see `github.md`). Add `Tracking: #<t>` to each child's body. Mark each child that builds on another as blocked by it: `execute.mjs` holds it until that one closes.
+After approval, create the child Issues through `macro-loop:triage`, so each is labeled, then the tracking Issue, its body starting with the line `<!-- macro-loop:goal -->`, with `- [ ] #<n>` per child (see `github.md`). Add `Tracking: #<t>` to each child's body. Mark each child that builds on another as blocked by it: `execute.mjs` holds it until that one closes. Then run `node ${CLAUDE_PLUGIN_ROOT}/scripts/stage.mjs --issue <t>` on the tracking Issue: the band shows the goal's row from it.
 
 ## 3. Write the specs
 
-For each child, in order, follow `macro-loop:next` for its early stages (grilling, spec) and stop at its spec or its hold: implement nothing yet. Put the line `Unattended: #<t>`, `<t>` being this tracking Issue, in the arguments of each skill you call for it.
+For each child, in order, follow `${CLAUDE_PLUGIN_ROOT}/reference/one-issue.md` (read it with the Read tool) for its early stages (grilling, spec) and stop at its spec or its hold: implement nothing yet. Put the line `Unattended: #<t>`, `<t>` being this tracking Issue, in the arguments of each skill you call for it.
 
 Inside a child, settle technical decisions yourself, from the code, research and best practice, and write each into the spec's Decisions with its reason. A domain or business-logic decision, or a one-way door (a public interface, a data format, an irreversible deletion), goes on the question queue (see `github.md`) and holds that child.
 
@@ -59,7 +75,7 @@ A child whose spec the person does not approve, or whose run gets a no or no ans
 
 ## 5. Run
 
-The person started this run, so carry out `execute`'s steps yourself; never call the Skill tool for `macro-loop:execute`. Read `${CLAUDE_PLUGIN_ROOT}/skills/execute/SKILL.md` with the Read tool and follow its steps 1, 3, 4 and 5, worktree cleanup included, for the children that have an approved spec and no hold: pass their numbers to `execute.mjs`. Skip its step 2: the answers from step 4 decide `runSpecCommands` and `push`.
+Read `${CLAUDE_PLUGIN_ROOT}/reference/run.md` with the Read tool and follow its steps 1, 3, 4 and 5, worktree cleanup included, for the children that have an approved spec and no hold: pass their numbers to `execute.mjs`.
 
 Start the saved workflow `macro-loop:execute-run` with the Workflow tool's `name`, never by `scriptPath` and never inline. If it is refused or not found, stop and say so with the error: only the saved workflow is the run the person approved.
 
@@ -79,4 +95,4 @@ Given the number of a tracking Issue (a trusted author's Issue whose body starts
 
 Write the specs of the children that have none (step 3), then ask step 4's round once: approvals from an earlier session do not carry over. A child waiting on a decision or an answer is handled as in a new run.
 
-An Issue without the marker is not guessed at: if its body has a task list of Issues, offer to add the marker, and add it only after the person agrees.
+An Issue without the marker is an ordinary one, never guessed to be a tracking Issue. If its body has a task list of Issues, offer to add the marker first, and add it only after the person agrees.

@@ -3,7 +3,8 @@
 // so what a person is shown and where a record is written cannot differ.
 //
 //   node records.mjs                        prints {"mode": "local"|"github"|null, "source": ..., "dir": ...}
-//   node records.mjs --use local|github     for one run: "source" is "run", nothing is saved
+//   node records.mjs --use local|github     for one run: "source" is "run", nothing is saved; "differs" says
+//                                         whether it is not the saved choice (true when nobody chose)
 //   node records.mjs --set local|github     saves the person's choice
 //
 // `--use local` also prints how the run ends, `end` and `why`, so no run works it out for itself:
@@ -92,7 +93,7 @@ try {
   const own = ownMode(join(dir, 'config.json'))
   const repoSetUp = isGit && repoUsesGithub(root)
   const saved = own ? { mode: own, source: 'yours' } : repoSetUp ? { mode: 'github', source: 'repo' } : { mode: null, source: null }
-  const used = values.use ? { mode: values.use, source: 'run' } : saved
+  const used = values.use ? { mode: values.use, source: 'run', differs: values.use !== saved.mode } : saved
   console.log(JSON.stringify({ ...used, dir, ...(values.use === 'local' ? endOf(root, isGit, repoSetUp) : {}) }))
 } catch (e) {
   console.error(`records: ${e.message}`)
