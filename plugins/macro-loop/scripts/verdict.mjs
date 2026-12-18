@@ -4,12 +4,14 @@
 // `macro-loop-report` block (agents/verifier.md); the verdict and the opening paragraph come
 // from those blocks alone, never from the prose, which is posted under them as it is.
 //
-//   node verdict.mjs --round <n> --head <sha> --branch <name> [--pr <n>] (--agent <id> | <report file>)...
+//   node verdict.mjs --round <n> --head <sha> --branch <name> [--pr <n>] (--issue <n> | --agent <id> | <report file>)...
 //   node verdict.mjs --security --head <sha> (--agent <id> | <report file>)
 //
 // Give one spec and one standards report per Issue the PR closes, plus one design report for an
 // Issue whose spec has `UI: yes`: as `--agent <id>`, the report
-// verifier-report.mjs saved when that agent stopped (#176), or as a file. The verdict takes no
+// verifier-report.mjs saved when that agent stopped (#176), or as a file. `--issue <n>` finds the
+// saved reports of that Issue and `--head` itself, the newest per axis, for a workflow run, which
+// gives no agent ids (#420). A report that names no head, or another one, is refused. The verdict takes no
 // security report: the security review runs after a PASS and posts a comment of its own (#343),
 // which `--security` writes from the security reviewer's one report to `security-<head>.md`.
 // A PASS heading counts the criteria run over every Issue, and a PASS with no criterion run
@@ -27,7 +29,7 @@
 // A spec with the line `UI: yes` also needs a design report (#395): its objective findings
 // (contrast, focus, layout, token) make the verdict NEEDS-FIX, and its notes on similarity and
 // look are posted under it and never change the result. A spec without that line takes none.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isMain } from './is-main.mjs'
 import { parseArgs } from 'node:util'
@@ -35,6 +37,9 @@ import { api, closesAll, comments, specOf, trustContext, verdictMarker, verdicts
 import { reportPath, reportsDir } from './verifier-report.mjs'
 
 const TAG = '```macro-loop-report'
+const BLOCK = /^```macro-loop-report\n([\s\S]*)\n```\s*$/
+const SHA = /^[0-9a-f]{7,40}$/
+const isSha = (s) => typeof s === 'string' && SHA.test(s)
 const RESULTS = ['met', 'unmet', 'wrong', 'manual']
 const JUDGED = ['ran', 'read', 'manual']
 // The only kinds of Design finding that change the verdict (#395 D10).
@@ -68,6 +73,7 @@ function validate(d, bad) {
     return
   }
   if (!Number.isInteger(d.issue) || d.issue < 1) bad('has no `issue` number')
+  if (!isSha(d.head)) bad('has no `head`, the commit it judged')
   if (d.axis === 'design') {
     for (const k of ['screenshots', 'notes', 'couldNotRun']) if (!strings(d[k])) bad(`needs \`${k}\`, a list of strings`)
     if (!d.couldNotRun.length && SCREEN_SIZES.some((size) => !d.screenshots.includes(size))) bad(`needs \`screenshots\` at ${SCREEN_SIZES.join(' and ')} when it ran`)
@@ -103,7 +109,7 @@ function validate(d, bad) {
 // A report's prose, and the data in the block it ends with.
 export function parseReport(text, name) {
   const at = text.lastIndexOf(TAG)
-  const m = at < 0 ? null : /^```macro-loop-report\n([\s\S]*)\n```\s*$/.exec(text.slice(at))
+  const m = at < 0 ? null : BLOCK.exec(text.slice(at))
   if (!m) throw new Error(`${name} does not end with a \`macro-loop-report\` block`)
   const bad = (what) => {
     throw new Error(`${name}: its macro-loop-report block ${what}`)
@@ -351,19 +357,66 @@ function savedReport(id) {
   return readFileSync(path, 'utf8')
 }
 
+const sameHead = (a, b) => isSha(a) && (a.startsWith(b) || b.startsWith(a))
+
+// A saved report's data block as it stands, or null when there is none to read.
+function rawBlock(text) {
+  try {
+    return JSON.parse(BLOCK.exec(text.slice(text.lastIndexOf(TAG)))[1])
+  } catch {
+    return null
+  }
+}
+
+const notSaved = (axis, issue, head) =>
+  new Error(`INCONCLUSIVE: no saved ${axis} report for #${issue} at ${head}: the hook saved none, or the report does not name this Issue and head. Restart Claude Code, so the plugin's hooks load again, then verify again`)
+
+// The newest saved report per axis for each Issue at this head (#420), read without checking its
+// block: an invalid newest one is refused later, and no older one stands in for it.
+function savedFor(issues, head) {
+  const dir = reportsDir()
+  const names = existsSync(dir) ? readdirSync(dir).filter((f) => /^[A-Za-z0-9]+\.md$/.test(f)) : []
+  const newest = new Map()
+  for (const name of names) {
+    const file = join(dir, name)
+    const text = readFileSync(file, 'utf8')
+    const d = rawBlock(text)
+    if (!isObject(d) || !issues.includes(d.issue) || !sameHead(d.head, head)) continue
+    const key = `${d.axis} ${d.issue}`
+    const at = statSync(file).mtimeMs
+    if (!(newest.get(key)?.at >= at)) newest.set(key, { file, text, at })
+  }
+  for (const issue of issues) {
+    for (const axis of ['spec', 'standards']) if (!newest.has(`${axis} ${issue}`)) throw notSaved(axis, issue, head)
+  }
+  // In the order the Issues were given, not the order of the files.
+  const found = issues.flatMap((issue) => ['spec', 'standards', 'design'].map((axis) => newest.get(`${axis} ${issue}`))).filter(Boolean)
+  return found.map(({ text, file }) => parseReport(text, file))
+}
+
+function checkHeads(reports, names, head) {
+  reports.forEach((r, k) => {
+    if (r.data.axis !== 'security' && !sameHead(r.data.head, head)) throw new Error(`${names[k]} judged head ${r.data.head}, not ${head}`)
+  })
+}
+
 function main(argv) {
   const { values, positionals } = parseArgs({
     args: argv,
-    options: { round: { type: 'string' }, head: { type: 'string' }, branch: { type: 'string' }, pr: { type: 'string' }, agent: { type: 'string', multiple: true }, security: { type: 'boolean' } },
+    options: { round: { type: 'string' }, head: { type: 'string' }, branch: { type: 'string' }, pr: { type: 'string' }, agent: { type: 'string', multiple: true }, issue: { type: 'string', multiple: true }, security: { type: 'boolean' } },
     allowPositionals: true,
   })
-  if (!/^[0-9a-f]{7,40}$/.test(values.head ?? '')) throw new Error('--head takes the commit sha the verifiers judged')
+  if (!isSha(values.head)) throw new Error('--head takes the commit sha the verifiers judged')
   const agents = values.agent ?? []
-  if (!positionals.length && !agents.length) throw new Error('no reports given')
-  const reports = [
-    ...positionals.map((file) => parseReport(readFileSync(file, 'utf8'), file)),
-    ...agents.map((id) => parseReport(savedReport(id), `the report of verifier ${id}`)),
-  ]
+  const given = values.issue ?? []
+  if (!given.every((n) => /^[1-9]\d*$/.test(n))) throw new Error('--issue takes an Issue number')
+  const issues = [...new Set(given.map(Number))]
+  if (!positionals.length && !agents.length && !issues.length) throw new Error('no reports given')
+  const names = [...positionals, ...agents.map((id) => `the report of verifier ${id}`)]
+  const texts = [...positionals.map((file) => readFileSync(file, 'utf8')), ...agents.map(savedReport)]
+  const named = texts.map((text, k) => parseReport(text, names[k]))
+  checkHeads(named, names, values.head)
+  const reports = [...named, ...(issues.length ? savedFor(issues, values.head) : [])]
   if (values.security) {
     if (reports.length !== 1) throw new Error(`--security takes one report, not ${reports.length}`)
     return write(`security-${values.head}.md`, securityComment({ head: values.head, report: reports[0] }), 1)
@@ -380,6 +433,9 @@ function main(argv) {
   const waitForSecurity = config.security?.waitBeforeMerge === true
   const comment = verdict({ round: Number(values.round), head: values.head, branch: values.branch, reports, specEdits, waitForSecurity })
   for (const d of specReports) checkCoverage(d, specs.get(d.issue))
+  for (const n of issues) {
+    if (isUiSpec(specs.get(n)?.body) && !reports.some((r) => r.data.axis === 'design' && r.data.issue === n)) throw notSaved('design', n, values.head)
+  }
   checkDesign(reports, specs)
   return write(`verdict-${values.head}.md`, comment, 2)
 }

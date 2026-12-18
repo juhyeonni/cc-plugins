@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -15,6 +15,7 @@ const met = (id, words, judged = 'ran') => ({ id, words, result: 'met', judged }
 const spec = (over = {}) => ({
   axis: 'spec',
   issue: 12,
+  head: HEAD,
   spec: SPEC_ID,
   criteria: [met('AC1', 'CSV quoted fields'), met('AC2', 'empty input', 'read')],
   manualChecks: [],
@@ -23,7 +24,7 @@ const spec = (over = {}) => ({
   scopeCreep: [],
   ...over,
 })
-const standards = (over = {}) => ({ axis: 'standards', issue: 12, standardsBroken: [], ...over })
+const standards = (over = {}) => ({ axis: 'standards', issue: 12, head: HEAD, standardsBroken: [], ...over })
 const CLASS = 'a field with a quote is not escaped'
 const unmet = (id, words, over = {}) => ({ id, words, result: 'unmet', judged: 'ran', class: CLASS, alsoAt: [], ...over })
 const failure = (text, over = {}) => ({ failure: text, class: CLASS, alsoAt: [], ...over })
@@ -137,7 +138,7 @@ test('nothing to post: a missing block, an invalid block, a missing report or a 
     [[SPEC_PROSE, STANDARDS_PROSE + block(standards())], /does not end with a `macro-loop-report` block/],
     [[SPEC_PROSE + '\n\n```macro-loop-report\n{"axis": "spec",\n```\n', STANDARDS_PROSE + block(standards())], /not valid JSON/],
     [ok(spec({ criteria: [{ id: 'AC1', result: 'passed' }] })), /criterion that is not/],
-    [ok(spec(), { axis: 'standards', issue: 12 }), /standardsBroken/],
+    [ok(spec(), { axis: 'standards', issue: 12, head: HEAD }), /standardsBroken/],
     [[SPEC_PROSE + block(spec())], /no standards report for #12/],
     [ok(spec({ couldNotRun: ['AC1: npm is not installed'] })), /INCONCLUSIVE.*AC1: npm is not installed/],
     [[SPEC_PROSE + block(spec()) + '\nA note after the block.', STANDARDS_PROSE + block(standards())], /does not end with/],
@@ -311,6 +312,93 @@ test('--agent <id> with no saved report prints nothing to post and names the id'
   assert.notEqual(r.status, 0)
   assert.equal(r.stdout, '')
   assert.match(r.stderr, /no saved report for verifier amissing9/)
+})
+
+// Runs the script with --issue over a reports directory; a later entry in `saved` was saved later.
+const OTHER = 'a'.repeat(40)
+function runIssues(saved, issues = [12], gh = GH(), head = HEAD) {
+  const reports = mkdtempSync(join(tmpdir(), 'reports-'))
+  saved.forEach((text, k) => {
+    const file = join(reports, `a${saved.length - k}f.md`)
+    writeFileSync(file, text)
+    utimesSync(file, 1000 + k, 1000 + k)
+  })
+  const args = ['--round', '1', '--head', head, '--branch', '12-csv', ...issues.flatMap((n) => ['--issue', String(n)])]
+  const r = spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', env: { ...ghEnv(gh), MACRO_LOOP_REPORTS: reports } })
+  return r.status === 0 ? { ...r, comment: readFileSync(r.stdout.split('\n')[0], 'utf8') } : r
+}
+const nothingPosted = (r, ...patterns) => {
+  assert.notEqual(r.status, 0)
+  assert.equal(r.stdout, '')
+  for (const p of patterns) assert.match(r.stderr, p)
+}
+
+test('#420 AC2: --issue writes the same comment from the saved reports as --agent does', () => {
+  const [specReport, standardsReport] = ok()
+  const byAgent = runAgents({ aspec1: specReport, astd2: standardsReport }, ['aspec1', 'astd2'])
+  const expected = readFileSync(byAgent.stdout.split('\n')[0], 'utf8')
+  for (const saved of [ok(), ok().reverse()]) {
+    const r = runIssues(saved)
+    assert.equal(r.status, 0, r.stderr)
+    assert.equal(r.comment, expected)
+    assert.equal(r.stdout.split('\n').slice(1).join('\n'), byAgent.stdout.split('\n').slice(1).join('\n'))
+  }
+  const short = runIssues(ok(), [12], GH(), HEAD.slice(0, 12))
+  assert.equal(short.status, 0, short.stderr)
+})
+
+test('#420 AC2: --issue twice covers a PR that closes two Issues', () => {
+  const two = [...ok(), ...ok(spec({ issue: 13, spec: SPEC_13, criteria: [met('AC1', 'TSV')] }), standards({ issue: 13 }))]
+  const r = runIssues(two, [12, 13])
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(r.comment, run(two).stdout)
+})
+
+test('#420 AC3: reports of another Issue, another head, with no head or unreadable are not used; the newest match is', () => {
+  const bad = (over) => ok(spec({ criteria: [unmet('AC1', 'CSV quoted fields'), met('AC2', 'empty input')], ...over }), standards({ standardsBroken: broken('docs/x.md: no'), ...over }))
+  const others = [...bad({ issue: 13 }), ...bad({ head: OTHER }), ...bad({ head: undefined }), ...bad({ head: [HEAD] }), 'no block', SPEC_PROSE + '\n\n```macro-loop-report\n{"axis": "spec",\n```\n', SECURITY_PROSE + block(security())]
+  const r = runIssues([...bad(), ...ok(), ...others])
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(r.comment, run(ok()).stdout)
+  assert.match(runIssues([...ok(), ...bad()]).comment, /^## Verify: NEEDS-FIX/m)
+})
+
+test('#420 AC3: the newest match counts when it is invalid too: no older report stands in for it', () => {
+  nothingPosted(runIssues([...ok(), SPEC_PROSE + block(spec({ criteria: 'none' }))]), /criteria/)
+})
+
+test('#420 AC4: a report whose head is missing or another commit posts nothing and is named', () => {
+  for (const head of [undefined, null, 'main', [HEAD], OTHER]) {
+    for (const [s, st, id] of [[spec({ head }), standards(), 'aspec1'], [spec(), standards({ head }), 'astd2']]) {
+      const [specReport, standardsReport] = ok(s, st)
+      nothingPosted(runAgents({ aspec1: specReport, astd2: standardsReport }, ['aspec1', 'astd2']), new RegExp(id), /head/)
+    }
+  }
+})
+
+test('#420 AC6: an axis with no matching report posts nothing, names the Issue and the axis, and says to restart', () => {
+  const [specReport, standardsReport] = ok()
+  const restart = /[Rr]estart Claude Code.*verify again/
+  nothingPosted(runIssues([specReport]), /INCONCLUSIVE/, /standards/, /#12/, restart)
+  nothingPosted(runIssues([standardsReport]), /INCONCLUSIVE/, /spec/, /#12/, restart)
+  nothingPosted(runIssues([]), /INCONCLUSIVE/, /#12/, restart)
+  nothingPosted(runIssues(ok(), [12, 13]), /#13/, restart)
+  const ui = GH(issueComments(12, [comment(SPEC_ID, 'carol', specBody('AC1', 'AC2').replace('## Spec', '## Spec\n\nUI: yes'))]))
+  nothingPosted(runIssues(ok(), [12], ui), /INCONCLUSIVE/, /design/, /#12/, restart)
+})
+
+test('#420: a bad --issue, or a reports directory that does not exist, posts nothing', () => {
+  nothingPosted(runIssues(ok(), ['x']), /--issue takes/)
+  const r = spawnSync(process.execPath, [SCRIPT, '--round', '1', '--head', HEAD, '--branch', '12-csv', '--issue', '12'], { encoding: 'utf8', env: { ...ghEnv(GH()), MACRO_LOOP_REPORTS: join(tmpdir(), 'no-such-dir-420') } })
+  nothingPosted(r, /#12/, /[Rr]estart Claude Code/)
+})
+
+test("#420 AC1: the verifier's instructions ask for the head in every axis's block", () => {
+  const text = readFileSync(join(ROOT, 'plugins/macro-loop/agents/verifier.md'), 'utf8')
+  const blocks = [...text.matchAll(/^```macro-loop-report\n([\s\S]*?)\n```$/gm)].map((m) => JSON.parse(m[1]))
+  assert.deepEqual(blocks.map((b) => b.axis), ['spec', 'standards', 'design'])
+  for (const b of blocks) assert.equal(b.head, '<Head>', b.axis)
+  assert.match(text, /^- `issue`: .*`head`: the sha from `Head`, in full\./m)
 })
 
 const SQL = 'src/db.js:14 builds a SQL query from the request body (SQL injection)'
@@ -667,7 +755,7 @@ test('#279 AC9: the verifier hooks description states as many rules as it lists'
 // #395: the Design axis. A spec with `UI: yes` needs a design report; only its objective
 // findings (contrast, focus, layout, token) change the verdict.
 const DESIGN_PROSE = '| Screen | What it shows |\n|---|---|\n| 1920x1080 | the jobs table |'
-const design = (over = {}) => ({ axis: 'design', issue: 12, screenshots: ['1920x1080', '390x844'], findings: [], notes: [], couldNotRun: [], ...over })
+const design = (over = {}) => ({ axis: 'design', issue: 12, head: HEAD, screenshots: ['1920x1080', '390x844'], findings: [], notes: [], couldNotRun: [], ...over })
 const uiSpecBody = (...ids) => specBody(...ids).replace('## Spec', '## Spec\n\nUI: yes\nPlacement: option a (https://example.com/page)')
 const UI_GH = GH(issueComments(12, [comment(SPEC_ID, 'carol', uiSpecBody('AC1', 'AC2'))]))
 const withDesign = (d = design()) => [...ok(), DESIGN_PROSE + block(d)]

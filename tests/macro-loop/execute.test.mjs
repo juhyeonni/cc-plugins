@@ -260,7 +260,7 @@ test('AC3: an Issue from implement goes implement → open-pr → verify, every 
   assert.match(impl.prompt, /git branch -D/)
   assert.match(impl.prompt, /worktree-\* branch/)
   assert.match(calls[1].prompt, /approved the push up front/)
-  assert.deepEqual(value, [{ number: 61, implement: { ok: true, branch: '61-s61', head: 'impl61' }, openPr: { ok: true, pr: 161, head: 'pr61' }, verify: { pr: 161, head: 'pr61', spec: 'report #61 s61 · spec', standards: 'report #61 s61 · standards' } }])
+  assert.deepEqual(value, [{ number: 61, implement: { ok: true, branch: '61-s61', head: 'impl61' }, openPr: { ok: true, pr: 161, head: 'pr61' }, verify: { pr: 161, head: 'pr61', finished: ['spec', 'standards'] } }])
 })
 
 test("#413 AC9: in one Issue's run every agent label is different and names its stage", async () => {
@@ -442,7 +442,7 @@ test('#343 AC2: the run starts the two verifiers and no security reviewer, and r
   const { value, calls } = await runWorkflow([issue(61), issue(9, { start: 'verify', pr: { number: 10, head: 'ccc' } })], happy)
   assert.equal(calls.filter((c) => c.opts.agentType === 'macro-loop:security-reviewer').length, 0)
   assert.equal(calls.filter((c) => c.opts.agentType === 'macro-loop:verifier').length, 4)
-  for (const r of value) assert.deepEqual(Object.keys(r.verify), ['pr', 'head', 'spec', 'standards'])
+  for (const r of value) assert.deepEqual(Object.keys(r.verify), ['pr', 'head', 'finished'])
   assert.doesNotMatch(readFileSync(WORKFLOW, 'utf8'), /security-reviewer/)
 })
 
@@ -456,9 +456,8 @@ const runSteps = () => {
 const section = (text, from, to) => text.slice(text.indexOf(from), text.indexOf(to))
 const runStep4 = () => section(runSteps(), '## 4.', '## 5.')
 
-test("#343 AC2, AC3: the run's step 4 passes only the spec and standards reports, and starts the security reviewer in the background after a posted PASS", () => {
+test("#343 AC2, AC3: the run's step 4 starts the security reviewer in the background after a posted PASS", () => {
   const step = runStep4()
-  assert.match(step, /the run's `spec` and `standards` reports/)
   assert.match(step, /After each posted PASS, start one `macro-loop:security-reviewer`/)
   assert.match(step, /`run_in_background: true`/)
   assert.match(step, /verdict\.mjs --security --head <head> --agent <its id>/)
@@ -482,14 +481,25 @@ test('#395 D11: an Issue marked for the Design axis gets a third worktree verifi
   assert.deepEqual(v61.map((c) => c.opts.label), ['#61 s61 · spec', '#61 s61 · standards', '#61 s61 · design'])
   assert.equal(v61[2].opts.isolation, 'worktree')
   assert.equal(v61[2].prompt, 'Axis: design\nIssue: #61\nSpec comment: 9061\nBase: origin/main\nHead: pr61\nRun the app: yes')
-  assert.equal(value[0].verify.design, 'report #61 s61 · design')
+  assert.deepEqual(value[0].verify.finished, ['spec', 'standards', 'design'])
   assert.equal(of(9).filter((c) => c.opts.agentType === 'macro-loop:verifier').length, 2)
-  assert.deepEqual(Object.keys(value[1].verify), ['pr', 'head', 'spec', 'standards'])
+  assert.deepEqual(value[1].verify.finished, ['spec', 'standards'])
 })
 
-test("#395 D11: the run's step 4 passes the design report too, for an Issue whose run has one", () => {
+test('#420 AC5: a run returns the PR, the head and the finished axes, and no text of a report', async () => {
+  const answer = (p, o) => (o.phase !== 'verify' ? happy(p, o) : o.label.endsWith('standards') ? null : 'SECRET REPORT TEXT')
+  const { value } = await runWorkflow([issue(61, { design: true })], answer)
+  assert.deepEqual(value[0].verify, { pr: 161, head: 'pr61', finished: ['spec', 'design'] })
+  assert.doesNotMatch(JSON.stringify(value), /SECRET/)
+})
+
+test("#420 AC7, #395 D11: the run's step 4 has the script find the reports, copies none, and posts nothing on a failure", () => {
   const step = runStep4()
-  assert.match(step, /`design` report/)
+  assert.match(step, /verdict\.mjs --round <N> --head <head> --branch <branch> --pr <pr> --issue <n>`/)
+  assert.match(step, /Never write a report to a file/)
+  assert.match(step, /`finished` lacks `spec`, `standards` or, for a `UI: yes` spec, `design`/)
+  assert.match(step, /the script fails, post nothing/)
+  assert.doesNotMatch(step, /each to its own file|in place of `--agent`/)
 })
 
 // Runs a wrapper as the Workflow tool does, and gives its meta and the calls it makes to saved workflows.

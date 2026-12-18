@@ -43,11 +43,11 @@ Never use `scriptPath` or a script of your own: only this one is the run the per
 
 At most `config.goal.maxParallel` runs go at once (`config` is in the output of `trust.mjs`). Start the next one when a run ends; a fix round goes before an Issue not started yet. For a tracking Issue, check `maxMinutes` before every start, fix rounds included: past it, start nothing new. Ordinary Issues have no time limit.
 
-Each time a run ends, do step 4 for its Issue at once while the others go on. It returns a list with one entry, shaped as the workflow's header says. A stage with `ok: false` stopped the Issue; its `reason` goes in the report. `verify` has `{pr, head, spec, standards}`, plus `design` for a `UI: yes` spec: the verifiers' reports, or `null`.
+Each time a run ends, do step 4 for its Issue at once while the others go on. It returns a list with one entry, shaped as the workflow's header says. A stage with `ok: false` stopped the Issue; its `reason` goes in the report. `verify` has `{pr, head, finished}`: `finished` lists the axes whose verifier reported.
 
 ## 4. Post the verdict
 
-If the Issue reached verify, read the round with `node ${CLAUDE_PLUGIN_ROOT}/scripts/trust.mjs --pr <pr>`, then decide and post its verdict as `verify` steps 6 and 7 do, with the `head` the run judged. The run gives reports, not agent ids, so in place of `--agent` write the run's `spec` and `standards` reports, and its `design` report when it has one, as they came, each to its own file in a directory made with `mktemp -d`, and pass the files. Post the file the script prints, unchanged. A `null` report counts as missing: post nothing, and report it INCONCLUSIVE.
+If the Issue reached verify, read the round with `node ${CLAUDE_PLUGIN_ROOT}/scripts/trust.mjs --pr <pr>`, then run `node ${CLAUDE_PLUGIN_ROOT}/scripts/verdict.mjs --round <N> --head <head> --branch <branch> --pr <pr> --issue <n>`, with the `head` the run judged and one `--issue` for each Issue the PR closes. It finds the saved reports. Never write a report to a file. Post the file it prints, unchanged, as `verify` step 7 says. If `finished` lacks `spec`, `standards` or, for a `UI: yes` spec, `design`, or the script fails, post nothing and report INCONCLUSIVE, with the script's error.
 
 After each posted PASS, start one `macro-loop:security-reviewer`, with `isolation: "worktree"` and `run_in_background: true`, its prompt exactly the lines `Axis: security`, `Base: origin/<base>` and `Head: <head>`. When it reports, run `node ${CLAUDE_PLUGIN_ROOT}/scripts/verdict.mjs --security --head <head> --agent <its id>` and post the file it prints, unchanged: a comment starting `<!-- macro-loop:security sha=<head> -->`. A NEEDS-FIX starts none.
 
