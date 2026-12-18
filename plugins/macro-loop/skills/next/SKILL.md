@@ -12,7 +12,7 @@ Before the first GitHub call, read `${CLAUDE_PLUGIN_ROOT}/reference/core.md` wit
 
 Write every comment a person reads by `${CLAUDE_PLUGIN_ROOT}/reference/writing.md`.
 
-Use the Issue number the user gave. Without one, ask for it. Do not pick an Issue yourself: `status` shows which Issues need attention.
+Use the Issue number the user gave. Without one, ask for it. Do not pick an Issue yourself.
 
 ## Each round
 
