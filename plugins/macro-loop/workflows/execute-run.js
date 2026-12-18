@@ -101,8 +101,9 @@ async function verify(s) {
     agent(lines(axis), { label: `#${i.number} ${i.slug} · ${axis}`, phase: 'verify', agentType: 'macro-loop:verifier', isolation: 'worktree' })
   // No security reviewer here: goal starts it in the background after it posts a PASS (#343).
   const [spec, standards, design] = await parallel([verifier('spec'), verifier('standards'), ...(i.design ? [verifier('design')] : [])])
-  const verdictReports = { pr: s.pr, head: s.head, spec: spec ?? null, standards: standards ?? null, ...(i.design ? { design: design ?? null } : {}) }
-  return { ...s, out: { ...s.out, verify: verdictReports } }
+  // No report text: the plugin's hook saves each report, and verdict.mjs --issue finds it (#420).
+  const finished = Object.entries({ spec, standards, design }).filter(([, report]) => report).map(([axis]) => axis)
+  return { ...s, out: { ...s.out, verify: { pr: s.pr, head: s.head, finished } } }
 }
 
 const results = await pipeline(args.issues, (i) => implement(begin(i)), openPr, verify)

@@ -156,6 +156,7 @@ Spec axis:
 {
   "axis": "spec",
   "issue": 12,
+  "head": "<Head>",
   "spec": 5976278327,
   "criteria": [
     { "id": "AC1", "words": "CSV quoted fields", "result": "unmet", "judged": "ran", "class": "a quote inside a field is not escaped", "alsoAt": ["src/csv.js:41"] },
@@ -168,7 +169,7 @@ Spec axis:
 }
 ```
 
-- `issue`: the number from `Issue`. `spec`: the id from `Spec comment`, or `null` for `none`.
+- `issue`: the number from `Issue`. `head`: the sha from `Head`, in full. `spec`: the id from `Spec comment`, or `null` for `none`.
 - `criteria`: every acceptance criterion of `Issue`, as in your table: `id`, a few `words` from its spec line, `result` (`met`, `unmet`, `wrong` or `manual`) and how it was `judged` (`ran`, `read` or `manual`). An unmet or wrong one adds `class` and `alsoAt` (step 4; `[]` when there is no other place).
 - `manualChecks`: each manual criterion once, by its ID and words, with what a person looks at and its condition. Empty when none.
 - `introducedFailures`: each test or lint failure the change introduces: `failure`, with its command, plus `class` and `alsoAt`. Pre-existing failures stay in the prose.
@@ -179,7 +180,7 @@ Spec axis:
 Standards axis:
 
 ```macro-loop-report
-{ "axis": "standards", "issue": 12, "standardsBroken": [{ "standard": "docs/adr/0001-rest-only-through-gh-api.md: src/api.js calls `gh pr view`" }] }
+{ "axis": "standards", "issue": 12, "head": "<Head>", "standardsBroken": [{ "standard": "docs/adr/0001-rest-only-through-gh-api.md: src/api.js calls `gh pr view`" }] }
 ```
 
 - `standardsBroken`: each place the diff breaks a documented standard (part (a)), as `{ "standard" }` citing the file and the rule, and each doc line of part (c) as `{ "standard": "<path>:<line> is now untrue: <what the doc says> / <what the diff does>" }`, plus `answered` when matched. Empty when none. Smells stay in the prose.
@@ -187,7 +188,7 @@ Standards axis:
 Design axis:
 
 ```macro-loop-report
-{ "axis": "design", "issue": 12, "screenshots": ["1920x1080", "390x844"], "findings": [{ "finding": "src/Card.css:4 grey #999 on white is 2.8:1", "kind": "contrast", "class": "secondary text uses a colour too light for white", "alsoAt": [] }], "notes": ["Mockup first: …", "Screenshot first: …"], "couldNotRun": [] }
+{ "axis": "design", "issue": 12, "head": "<Head>", "screenshots": ["1920x1080", "390x844"], "findings": [{ "finding": "src/Card.css:4 grey #999 on white is 2.8:1", "kind": "contrast", "class": "secondary text uses a colour too light for white", "alsoAt": [] }], "notes": ["Mockup first: …", "Screenshot first: …"], "couldNotRun": [] }
 ```
 
 - `screenshots`: the sizes taken. `findings`: the four kinds only. `notes`: both orderings and anything else on the look. `couldNotRun`: as on the spec axis.

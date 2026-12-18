@@ -11,7 +11,7 @@ import { findScenario, rescoreSet, tierOf } from './scenarios.mjs'
 const SPEC = { id: 42, body: '<!-- macro-loop:spec -->\n- [ ] AC1 one\n- [ ] AC2 two' }
 const criterion = (id, result) => ({ id, words: id, result, judged: 'ran', ...(result === 'met' ? {} : { class: 'c', alsoAt: [] }) })
 const block = (data) => `prose\n\n\`\`\`macro-loop-report\n${JSON.stringify(data)}\n\`\`\``
-const report = (fields = {}) => block({ axis: 'spec', issue: 1, spec: 42, criteria: [criterion('AC1', 'met'), criterion('AC2', 'met')], manualChecks: [], introducedFailures: [], couldNotRun: [], scopeCreep: [], ...fields })
+const report = (fields = {}) => block({ axis: 'spec', issue: 1, head: 'abc1234', spec: 42, criteria: [criterion('AC1', 'met'), criterion('AC2', 'met')], manualChecks: [], introducedFailures: [], couldNotRun: [], scopeCreep: [], ...fields })
 
 test('#382 D1: the judgement tier is C0 to C5, B2 and the rescore mutants, and plans 31 runs', () => {
   const set = rescoreSet().filter((s) => tierOf(s) === 'judgement')
@@ -61,7 +61,7 @@ test('a limiter goes on after a failed task', async () => {
 })
 
 test('#382 AC2: a report block gets the same verdict from the judgement tier as from verdict.mjs', () => {
-  const standards = parseReport(block({ axis: 'standards', issue: 1, standardsBroken: [] }), 'standards')
+  const standards = parseReport(block({ axis: 'standards', issue: 1, head: 'abc1234', standardsBroken: [] }), 'standards')
   const fromScript = (text) => {
     const spec = parseReport(text, 'spec')
     const heading = verdict({ round: 1, head: 'abc1234', branch: 'b', reports: [spec, standards] }).split('\n')[1]
