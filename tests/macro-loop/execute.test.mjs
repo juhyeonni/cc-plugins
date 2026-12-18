@@ -98,7 +98,7 @@ test('#115 AC1: a spec body is a UI Issue with no placement, a placed one, or no
   assert.equal(uiState(undefined), 'none')
 })
 
-test('#115 AC2: a UI Issue with no placement is left out with its reason; a placed or non-UI Issue runs', () => {
+test('#115 AC2, #408 AC5: a UI Issue with no placement is left out with its reason; a placed or non-UI Issue runs', () => {
   const rows = [
     row(1, 'implement', { ui: 'missing' }),
     row(2, 'implement', { ui: 'placed' }),
@@ -112,7 +112,7 @@ test('#115 AC2: a UI Issue with no placement is left out with its reason; a plac
   assert.equal(left[0].number, 1)
   assert.equal(left[0].stage, 'implement')
   assert.match(left[0].reason, /Placement:/)
-  assert.match(left[0].reason, /\/macro-loop:ui-placement/)
+  assert.match(left[0].reason, /\/macro-loop:grilling/)
 })
 
 test('#307 AC1: an Issue with an open blocker is left out naming each one, whatever its stage; one whose blockers are all closed runs', () => {

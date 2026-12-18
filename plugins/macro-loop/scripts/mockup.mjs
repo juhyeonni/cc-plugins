@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Generates one round of mockup images for the `mockup` skill (#395): three images from the image
+// Generates one round of mockup images for `grilling` (reference/mockup.md, #395): three images from the image
 // model the config names, written as mockup-1.png to mockup-3.png in --out, one path per line on stdout.
 //
 //   node mockup.mjs --provider google|openai --model <model> --prompt <file> --out <dir> [--image <file>]...
