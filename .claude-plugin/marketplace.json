@@ -12,27 +12,32 @@
     {
       "name": "baton",
       "source": "./plugins/baton",
-      "description": "Pass the work on cleanly between Claude sessions. /baton:handoff writes a short, human-readable handoff document (state, decisions and why, failed attempts, next steps); /baton:pickup reads the latest one in a new session, checks it against the repo and continues (pickup pop also deletes it); /baton:clear deletes handoff files; a mod pins a status line suggesting a handoff once the context window is 70% full."
+      "description": "Pass the work on cleanly between Claude sessions. /baton:handoff writes a short, human-readable handoff document (state, decisions and why, failed attempts, next steps); /baton:pickup reads the latest one in a new session, checks it against the repo and continues (pickup pop also deletes it); /baton:clear deletes handoff files; a mod pins a status line suggesting a handoff once the context window is 70% full.",
+      "category": "session"
     },
     {
       "name": "clear-draft",
       "source": "./plugins/clear-draft",
-      "description": "Ask for the missing inputs first, then write the draft. Writing fails on missing input, not on prose skill — so this diagnoses seven slots (deliverable, outcome, audience, key sentence, evidence, ask, constraints), asks at most four questions per round through AskUserQuestion, declares the one-line BLUF and a length budget before drafting, then writes conclusion-first (C-C-C) with a pre-submit self-check. Covers Slack/chat messages, GitHub issues, PR descriptions, emails, design docs, bug reports, and papers."
+      "description": "Ask for the missing inputs first, then write the draft. Writing fails on missing input, not on prose skill — so this diagnoses seven slots (deliverable, outcome, audience, key sentence, evidence, ask, constraints), asks at most four questions per round through AskUserQuestion, declares the one-line BLUF and a length budget before drafting, then writes conclusion-first (C-C-C) with a pre-submit self-check. Covers Slack/chat messages, GitHub issues, PR descriptions, emails, design docs, bug reports, and papers.",
+      "category": "deliverables"
     },
     {
       "name": "cloud-session",
       "source": "./plugins/cloud-session",
-      "description": "Drive a Claude Code cloud session from your local session: create it with a task, send follow-ups, wait for its next reply, question or permission prompt without polling, answer with the choice you give, and read its result. Answers are always yours; the agent never picks one. Replies and prompts are read from the session page through Claude in Chrome; long results come back as a GitHub comment marked with a per-task nonce."
+      "description": "Drive a Claude Code cloud session from your local session: create it with a task, send follow-ups, wait for its next reply, question or permission prompt without polling, answer with the choice you give, and read its result. Answers are always yours; the agent never picks one. Replies and prompts are read from the session page through Claude in Chrome; long results come back as a GitHub comment marked with a per-task nonce.",
+      "category": "session"
     },
     {
       "name": "macro-loop",
       "source": "./plugins/macro-loop",
-      "description": "A regular routine for AI-assisted development on GitHub Issues: triage, grill, spec, implement, open a PR, and verify in a fresh context. Each stage can be the entry point; a missing input warns instead of blocking, and a skipped stage is recorded on the Issue as a skipped:* label so it can be counted later. Works in local and cloud Claude Code sessions through the GitHub REST API. Skills are forked from mattpocock/skills (MIT)."
+      "description": "A regular routine for AI-assisted development on GitHub Issues: triage, grill, spec, implement, open a PR, and verify in a fresh context. Each stage can be the entry point; a missing input warns instead of blocking, and a skipped stage is recorded on the Issue as a skipped:* label so it can be counted later. Works in local and cloud Claude Code sessions through the GitHub REST API. Skills are forked from mattpocock/skills (MIT).",
+      "category": "development"
     },
     {
       "name": "side",
       "source": "./plugins/side",
-      "description": "Side questions about the session, in separate threads in a pane that stays open. Each question forks the main session's context, so you can ask about the work without adding anything to the main conversation. Like /btw, with separate threads and a pane that stays open."
+      "description": "Side questions about the session, in separate threads in a pane that stays open. Each question forks the main session's context, so you can ask about the work without adding anything to the main conversation. Like /btw, with separate threads and a pane that stays open.",
+      "category": "session"
     }
   ]
 }
