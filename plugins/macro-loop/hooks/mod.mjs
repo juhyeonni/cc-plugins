@@ -109,23 +109,46 @@ function lastJson(out, ok) {
 const exitCounts = (cmd) => !HIDES_EXIT.test(cmd.trim().replace(/\\\n/g, ' ').replace(JQ_TEXT, '').replace(/\$\([^()]*\)/g, (s) => (GH_API.test(s) ? ';' : '')))
 
 // The commands the shell runs in `cmd`, substitutions included, each as its words with the quotes
-// off. It stops at a heredoc, whose text is no command (#422).
+// off. A heredoc's text is no command (#422).
 function shellCommands(cmd) {
   const found = []
   let i = 0
+  // The heredocs opened on this line; their text starts on the next.
+  let heredocs = []
+  const skipHeredocs = () => {
+    for (const { tabs, tag } of heredocs) {
+      let line
+      do {
+        const to = cmd.indexOf('\n', i + 1)
+        line = cmd.slice(i + 1, to < 0 ? cmd.length : to)
+        i = to < 0 ? cmd.length : to
+      } while (i < cmd.length && (tabs ? line.replace(/^\t+/, '') : line) !== tag)
+    }
+    heredocs = []
+  }
   const scan = (end) => {
     let words = []
     let word = null
     let quoted = false
+    // The next word is a redirect's target, not one of the command's.
+    let target = false
     const add = (text) => { word = (word ?? '') + text }
     const endWord = () => {
-      if (word !== null) words.push(word)
+      if (word === null) return
+      if (!target) words.push(word)
       word = null
+      target = false
+    }
+    const redirect = () => {
+      if (/^\d+$/.test(word ?? '')) word = null
+      endWord()
+      target = true
     }
     const endCommand = () => {
       endWord()
       if (words.length) found.push(words)
       words = []
+      target = false
     }
     const substitution = (from, close) => {
       i = from
@@ -155,12 +178,25 @@ function shellCommands(cmd) {
         i = to
       } else if (c === '#' && word === null) {
         while (i + 1 < cmd.length && cmd[i + 1] !== '\n') i++
-      } else if (c === '<' && cmd[i + 1] === '<') i = cmd.length
-      else if (c === '<' || c === '>') {
+      } else if (cmd.startsWith('<<<', i)) {
+        redirect()
+        i += 2
+      } else if (cmd.startsWith('<<', i)) {
         endWord()
+        const open = cmd.slice(i).match(/^<<(-?)[ \t]*\\?(["']?)([\w.-]+)\2/)
+        // A tag it cannot read: what follows may be text.
+        if (!open) i = cmd.length
+        else {
+          heredocs.push({ tabs: open[1] === '-', tag: open[3] })
+          i += open[0].length - 1
+        }
+      } else if (c === '<' || c === '>') {
+        redirect()
         if (cmd[i + 1] === '&') i++
-      } else if (/[;|&()\n]/.test(c)) endCommand()
-      else if (/\s/.test(c)) endWord()
+      } else if (/[;|&()\n]/.test(c)) {
+        endCommand()
+        if (c === '\n') skipHeredocs()
+      } else if (/\s/.test(c)) endWord()
       else add(c)
     }
     endCommand()
