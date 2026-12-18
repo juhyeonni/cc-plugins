@@ -1,6 +1,6 @@
 # The band
 
-A band above the Claude Code prompt while `next`, `triage`, `grilling`, `research`, `ui-placement`, `spec`, `implement`, `open-pr`, `verify` and `goal` work on Issues: one row per Issue this session touched, saying how far along it is, whose turn it is, and what you do next, so you can look away during a long run. Each row links its Issue and the GitHub documents the session saw: spec, PR and verdict (see [Links](#links)).
+A band above the Claude Code prompt while `triage`, `grilling`, `research`, `ui-placement`, `spec`, `implement`, `open-pr`, `verify` and `goal` work on Issues: one row per Issue this session touched, saying how far along it is, whose turn it is, and what you do next, so you can look away during a long run. Each row links its Issue and the GitHub documents the session saw: spec, PR and verdict (see [Links](#links)).
 
 It only observes: no GitHub calls (one local `git remote get-url origin` per session, for the links), it changes nothing in macro-loop's skills.
 
@@ -24,7 +24,7 @@ To try a local checkout, run `claude --plugin-dir <path to plugins/macro-loop>` 
 ◆  #93   ◐○○○○○  triage    read reply        24m
 ```
 
-A goal (`/macro-loop:goal`) shows as one row on top for its tracking Issue (goal #26 below), with its children as a tree under it:
+A goal (`/macro-loop:goal`) shows as one row on top for its tracking Issue (goal #26 below), with its children as a tree under it (`goal` with ordinary Issues draws those Issues' rows and no goal row):
 
 ```text
 ▶  #26    ■■□□    goal 2/4                15m
@@ -36,7 +36,7 @@ The goal's track is a bar of one cell per child: `■` for each child done, `□
 
 A child the goal holds for a decision reads `held` and `answer queue` on the grilling cell: you answer it in the goal's question round, not in an interview. It is held when its stage check says a decision is needed, or when the session adds the `needs-decision` label to it (the name macro-loop's config gives); its next other stage check, or removing the label, clears it. Without a goal, the same Issue reads `grilling  answer Qs`.
 
-An `execute` run (`/macro-loop:execute`) gives each Issue it carries a row: `▶`, the stage `execute` and the track at the stage the run starts it from, from the `execute.mjs` output on. The row stays `▶` while the workflow runs in the background, whether or not Claude is working, until the band sees that Issue's result: its `trust.mjs --pr` check, its stage check, or `execute.mjs --report`. The band does not see which stage inside the workflow an Issue has reached. The Issues `execute` leaves out get no row.
+When `goal` runs ready Issues in its workflow, each Issue it carries gets a row: `▶`, the stage `running` and the track at the stage the run starts it from, from the `execute.mjs` output on. The row stays `▶` while the workflow runs in the background, whether or not Claude is working, until the band sees that Issue's result: its `trust.mjs --pr` check, its stage check, or `execute.mjs --report`. The band does not see which stage inside the workflow an Issue has reached. The Issues the run leaves out get no row.
 
 Each row is one Issue, in fixed columns: symbol, Issue number, progress track and stage, what you do, verify round, elapsed time, then one column per document: spec, PR, verdict. A column keeps its place on every row, so a time or an action that changes length moves nothing after it. The Issue being worked on comes first, then the others in the order they stopped, oldest first. Past four Issues the band shows four rows and `+N more · /macro-loop:status`. A done Issue leaves at the next turn.
 
@@ -55,8 +55,8 @@ The symbol, the track and the action are drawn in the row's color; the stage, ro
 | State | Stage | What you do |
 |---|---|---|
 | Claude working | the skill's stage | (nothing) |
-| `execute` carrying it (▶) | `execute` | (nothing) |
-| `execute` reported | `execute` | `read report` |
+| A run carrying it (▶) | `running` | (nothing) |
+| The run reported | last stage seen | `read report` |
 | Interview waiting on you | `grilling` | `answer Qs` |
 | Child held under a goal: a decision is needed | `held` | `answer queue` |
 | PASS, merge is yours | `merge` | `merge the PR` |
@@ -90,7 +90,7 @@ Whole columns drop, never parts of one row, so the rows stay lined up: the round
 
 ## Limits
 
-- State lives in memory: it is cleared on `/clear`, `--resume` and a plugin reload. A resumed `next` refills it at its next stage check.
+- State lives in memory: it is cleared on `/clear`, `--resume` and a plugin reload. A resumed `goal` refills it at its next stage check.
 - Subagent activity is ignored.
 - One session's band knows only that session's Issues. To see every open Issue, run `/macro-loop:status`.
 - While a permission dialog is up, the terminal does not draw the band; the dialog is the signal.

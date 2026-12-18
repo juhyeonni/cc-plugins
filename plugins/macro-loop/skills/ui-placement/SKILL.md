@@ -34,7 +34,7 @@ Next to the question, name the page and each option's key (`Q3: options a / b / 
 
 When the person has chosen, give back three things for the spec:
 
-- The two lines `spec` writes right after the Goal line. Each starts its line exactly as shown, because `execute` reads them:
+- The two lines `spec` writes right after the Goal line. Each starts its line exactly as shown, because `execute.mjs` reads them:
 
   ```text
   UI: yes

@@ -7,6 +7,8 @@
 //
 // A goal is not a Run: state.goal = { issue, done, total, merge, running, since, idleSince } is
 // its row, shown first, with the Runs of its children under it. State without a goal has no key.
+// `ordinary: true` hides that row (#409): `goal` was given ordinary Issues, so there is no goal
+// to count. A tracking Issue seen later brings it back.
 //
 // A Run is held (#240) while a goal is in the band and its Issue waits on the goal's question
 // round: its stage check says a decision is needed, or run.held marks the needs-decision label.
@@ -14,10 +16,10 @@
 // A Run also keeps the GitHub ids it observed (D15): its PR, the Issue's spec comment, and the
 // PR's last verdict. Given the repo, rows() turns them into links.
 //
-// A Run an `execute` run carries (#239) has `carried: true`: it shows as worked on, whoever's
+// A Run a `goal` run's workflow carries (#239) has `carried: true`: it shows as worked on, whoever's
 // turn it is, until the band sees its result.
 
-export const SKILLS = ['next', 'triage', 'grilling', 'research', 'ui-placement', 'spec', 'implement', 'open-pr', 'verify', 'goal', 'execute']
+export const SKILLS = ['triage', 'grilling', 'research', 'ui-placement', 'spec', 'implement', 'open-pr', 'verify', 'goal']
 export const STAGES = ['triage', 'grilling', 'implement', 'open-pr', 'verify', 'resumable', 'wait', 'merge', 'stop', 'done', 'goal']
 // D16: the track's six cells, and the cell each stage or skill sits on.
 export const TRACK = ['triage', 'grilling', 'implement', 'open-pr', 'verify', 'merge']
@@ -134,7 +136,7 @@ const carry = (s, list, at) => {
     if (!isObj(item) || !posInt(item.number) || POS[item.start] === undefined) continue
     let run = runs(s).find((r) => r.issue === item.number)
     if (!run) s.waiting.push(run = { ...newRun(at), issue: item.number })
-    Object.assign(run, { skill: 'execute', stage: null, why: null, failed: false, done: false, carried: true, since: at, pos: POS[item.start] })
+    Object.assign(run, { skill: 'run', stage: null, why: null, failed: false, done: false, carried: true, since: at, pos: POS[item.start] })
   }
 }
 
@@ -143,10 +145,20 @@ const goalStage = (s, ev, at) => {
     delete s.goal
     return
   }
-  s.goal = { ...(s.goal ?? { running: false, since: at, idleSince: null }), issue: ev.issue, merge: ev.stage === 'merge' }
+  s.goal = { ...(s.goal ?? { running: false, since: at, idleSince: null }), issue: ev.issue, merge: ev.stage === 'merge', ordinary: false }
   if (ev.stage === 'goal') dropRun(s, ev.issue)
   const n = /^(\d+) of (\d+) children done/.exec(String(ev.why ?? ''))
   if (n) Object.assign(s.goal, { done: Number(n[1]), total: Number(n[2]) })
+}
+
+// #409 D8: `goal` took up an ordinary Issue. Its Run starts here, unless a skill already started one.
+const takeOrdinary = (s) => {
+  if (!s.goal || s.goal.issue !== null || s.goal.ordinary) return
+  s.goal.ordinary = true
+  if (s.cur?.running) return
+  if (s.cur && keep(s.cur)) park(s, s.cur)
+  const { running, since, idleSince } = s.goal
+  s.cur = { ...newRun(since), running, idleSince }
 }
 
 const step = (s, ev) => {
@@ -154,14 +166,14 @@ const step = (s, ev) => {
   switch (ev.type) {
     case 'skill': {
       const name = typeof ev.skill === 'string' ? SKILL.exec(ev.skill)?.[1] : undefined
-      // #239 D1: execute is about no one Issue; its carried Issues come from execute.mjs.
-      if (!SKILLS.includes(name) || name === 'execute') return
+      if (!SKILLS.includes(name)) return
       if (name === 'goal') {
-        s.goal = { issue: null, done: 0, total: 0, merge: false, running: true, since: at, idleSince: null }
+        if (s.cur?.running) Object.assign(s.cur, { running: false, idleSince: at })
+        s.goal = { issue: null, ordinary: false, done: 0, total: 0, merge: false, running: true, since: at, idleSince: null }
         return
       }
       const stopped = s.cur && !s.cur.running && STOPPED.includes(s.cur.stage)
-      if (name === 'next' || stopped || s.cur?.done || s.cur?.failed) {
+      if (stopped || s.cur?.done || s.cur?.failed) {
         if (s.cur && keep(s.cur)) park(s, s.cur)
         s.cur = newRun(at)
       }
@@ -176,6 +188,7 @@ const step = (s, ev) => {
         goalStage(s, ev, at)
         return
       }
+      if (ev.issue != null) takeOrdinary(s)
       const m = ev.issue ?? s.cur?.issue ?? null
       s.cur ??= newRun(at)
       if (m !== null) focus(s, m, at)
@@ -197,7 +210,7 @@ const step = (s, ev) => {
       // closes) its spec: undefined when the output named no Issue, null when it has none yet.
       if (!optNum(ev.pr) || !optNum(ev.issue) || (ev.pr == null && ev.issue == null)) return
       if (s.goal && ev.issue != null && (ev.tracking === true || s.goal.issue === ev.issue)) {
-        s.goal.issue = ev.issue
+        Object.assign(s.goal, { issue: ev.issue, ordinary: false })
         dropRun(s, ev.issue)
         return
       }
@@ -229,6 +242,8 @@ const step = (s, ev) => {
       return
     }
     case 'execute':
+      // Several ordinary Issues: their rows come from here, not from a stage check.
+      if (s.goal?.issue === null) s.goal.ordinary = true
       carry(s, ev.run, at)
       return
     case 'report':
@@ -241,14 +256,14 @@ const step = (s, ev) => {
       s.cur.pr = ev.pr
       return
     case 'turnStart':
-      if (s.goal && !s.goal.merge) s.goal.running = true
+      if (s.goal && !s.goal.merge && !s.goal.ordinary) s.goal.running = true
       if (s.cur?.done) s.cur = s.waiting.pop() ?? null
       // A skill's own row (no stage since it started) goes on: the person answered it.
-      else if (s.cur?.skill && s.cur.skill !== 'execute' && s.cur.stage === null && !s.cur.failed) s.cur.running = true
+      else if (s.cur?.skill && s.cur.skill !== 'run' && s.cur.stage === null && !s.cur.failed) s.cur.running = true
       return
     case 'turnEnd':
       if (s.cur?.running) Object.assign(s.cur, { running: false, idleSince: at })
-      if (s.goal?.running) Object.assign(s.goal, { running: false, idleSince: at })
+      if (s.goal?.running && !s.goal.ordinary) Object.assign(s.goal, { running: false, idleSince: at })
       return
     case 'sessionEnd':
       if (ev.reason === 'clear' || ev.reason === 'resume') {
@@ -320,8 +335,8 @@ const personRow = (run) => {
   if (key === 'resumable') return { tone: 'you', stage: 'triage', action: 'read reply' }
   if (key === 'wait') return { tone: 'other', stage: 'triage', action: '(requester)' }
   if (key === 'grilling') return { tone: 'you', stage: 'grilling', action: 'answer Qs' }
-  if (key === 'execute') return { tone: 'you', stage: 'execute', action: 'read report' }
-  return { tone: 'you', stage: key ?? 'next', action: 'answer above' }
+  if (key === 'run') return { tone: 'you', stage: stageAt(run, ''), action: 'read report' }
+  return { tone: 'you', stage: key ?? '', action: 'answer above' }
 }
 
 // One Run's row: { tone, issue, href, track, stage, action, round, time, links }.
@@ -330,10 +345,10 @@ function rowOf(run, { isWorking, now, base, hasGoal }, isCur) {
   let row
   if (run.failed) row = { tone: 'unknown', stage: stageAt(run, ''), action: 'run /macro-loop:status' }
   else if (run.done) row = { tone: 'done', stage: 'merge' }
-  else if (run.carried) row = { tone: 'run', stage: 'execute', time: since(run, now, false) }
+  else if (run.carried) row = { tone: 'run', stage: 'running', time: since(run, now, false) }
   else if (isCur && run.running && isWorking) {
-    // A working next is about its Issue's stage.
-    row = { tone: 'run', stage: (run.skill === 'next' || !run.skill ? run.stage : run.skill) ?? 'next', time: since(run, now, false) }
+    // With no skill started for it yet, a Run shows its Issue's stage.
+    row = { tone: 'run', stage: run.skill ?? run.stage ?? '', time: since(run, now, false) }
   } else if (hasGoal && isHeld(run)) row = { tone: 'you', stage: 'held', action: 'answer queue', time: since(run, now, true), pos: POS.grilling }
   else row = { ...personRow(run), time: since(run, now, true) }
   const { pos = run.pos, ...shown } = row
@@ -377,7 +392,7 @@ export function rows(state, opts) {
     const cur = isObj(state) && isObj(state.cur) ? state.cur : null
     const waiting = isObj(state) && Array.isArray(state.waiting) ? state.waiting.filter(isObj) : []
     const runs = cur ? [cur, ...waiting] : waiting
-    const goal = isObj(state) && isObj(state.goal) ? state.goal : null
+    const goal = isObj(state) && isObj(state.goal) && !state.goal.ordinary ? state.goal : null
     if (!runs.length && !goal) return null
     const ctx = { isWorking: o.isWorking === true, now: Number.isFinite(o.now) ? o.now : 0, base: repoBase(o.repo), hasGoal: goal !== null }
     const out = runs.map((r) => rowOf(r, ctx, r === cur))

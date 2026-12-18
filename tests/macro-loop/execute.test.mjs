@@ -5,6 +5,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from '
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { loadSet } from './budget.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const { candidates, specCommands, uiState, report } = await import(pathToFileURL(join(ROOT, 'plugins/macro-loop/scripts/execute.mjs')).href)
@@ -184,7 +185,7 @@ test('AC7: one row per Issue with the stages as columns and what a person does',
   assert.equal(lines.length, 6)
   assert.match(lines[2], /^\| #61 \| ✓ 61-a \| ✓ PR #120 \| ✓ PASS \| Read the verdict, mark the draft PR "Ready for review", then merge it \|$/)
   assert.match(lines[3], /^\| #64 \| ✗ the spec does not match the code \| · \| · \| Read why and decide \|$/)
-  assert.match(lines[4], /^\| #70 \| not run \| ✓ PR #121 \| ✗ NEEDS-FIX \| Read the verdict, then run `\/macro-loop:execute 70` to fix it \|$/)
+  assert.match(lines[4], /^\| #70 \| not run \| ✓ PR #121 \| ✗ NEEDS-FIX \| Read the verdict, then run `\/macro-loop:goal 70` to fix it \|$/)
   assert.match(lines[5], /^\| #73 \| · \| · \| · \| Left out: the PR author is not trusted: verify it with \/macro-loop:verify \|$/)
 })
 
@@ -413,9 +414,17 @@ test('#343 AC2: the run starts the two verifiers and no security reviewer, and r
   assert.doesNotMatch(readFileSync(WORKFLOW, 'utf8'), /security-reviewer/)
 })
 
-test("#343 AC2, AC3: execute's step 4 passes only the spec and standards reports, and starts the security reviewer in the background after a posted PASS", () => {
-  const skill = readFileSync(join(ROOT, 'plugins/macro-loop/skills/execute/SKILL.md'), 'utf8')
-  const step = skill.slice(skill.indexOf('## 4.'), skill.indexOf('## 5.'))
+// The steps of the run, from the file goal names for them (#409).
+const runStep4 = () => {
+  const plugin = join(ROOT, 'plugins/macro-loop')
+  const named = loadSet(plugin, 'skills/goal/SKILL.md').find((f) => f === 'reference/run.md')
+  assert.ok(named, 'goal does not name reference/run.md')
+  const steps = readFileSync(join(plugin, named), 'utf8')
+  return steps.slice(steps.indexOf('## 4.'), steps.indexOf('## 5.'))
+}
+
+test("#343 AC2, AC3: the run's step 4 passes only the spec and standards reports, and starts the security reviewer in the background after a posted PASS", () => {
+  const step = runStep4()
   assert.match(step, /the run's `spec` and `standards` reports/)
   assert.match(step, /After each posted PASS, start one `macro-loop:security-reviewer`/)
   assert.match(step, /`run_in_background: true`/)
@@ -445,8 +454,7 @@ test('#395 D11: an Issue marked for the Design axis gets a third worktree verifi
   assert.deepEqual(Object.keys(value[1].verify), ['pr', 'head', 'spec', 'standards'])
 })
 
-test("#395 D11: execute's step 4 passes the design report too, for an Issue whose run has one", () => {
-  const skill = readFileSync(join(ROOT, 'plugins/macro-loop/skills/execute/SKILL.md'), 'utf8')
-  const step = skill.slice(skill.indexOf('## 4.'), skill.indexOf('## 5.'))
+test("#395 D11: the run's step 4 passes the design report too, for an Issue whose run has one", () => {
+  const step = runStep4()
   assert.match(step, /`design` report/)
 })

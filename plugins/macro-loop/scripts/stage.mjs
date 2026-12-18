@@ -22,7 +22,7 @@ const CHILD = /^\s*[-*]\s+\[([ xX])\]\s+#\d+/gm
 const row = (stage, why, gate = false) => ({ stage, why, gate })
 const lower = (login) => String(login ?? '').toLowerCase()
 
-// The round and the head end every PR row's `why`, so `next` sees a new line when either moves (#192).
+// The round and the head end every PR row's `why`, so `goal` sees a new line when either moves (#192).
 // A row that describes a verdict names that verdict's round; `verify` names the round to come (#309).
 // This is the only place the NEEDS-FIX rule lives (#193): implement below the cap, stop at it,
 // and verify again when the spec was edited after that verdict (#316).

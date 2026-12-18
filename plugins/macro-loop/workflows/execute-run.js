@@ -1,6 +1,6 @@
 export const meta = {
   name: 'execute-run',
-  description: 'macro-loop execute: carry each given Issue through implement, open-pr and verify, from its own start stage. Posts no verdict.',
+  description: 'macro-loop: carry each given Issue through implement, open-pr and verify, from its own start stage. Posts no verdict.',
   phases: [
     { title: 'implement', detail: "build each Issue's spec in its own worktree and commit" },
     { title: 'open-pr', detail: 'push each branch and open a draft PR, with the approval passed in' },
@@ -74,7 +74,7 @@ async function openPr(s) {
   const r = await agent(`Push branch ${s.branch} and open its draft PR for GitHub Issue #${i.number}.
 
 1. ${READ}
-2. Follow steps 2 to 5 of ${args.pluginRoot}/skills/open-pr/SKILL.md for branch ${s.branch} against ${args.base}. The person approved the push up front, and execute passed that approval into this run, so push without asking.
+2. Follow steps 2 to 5 of ${args.pluginRoot}/skills/open-pr/SKILL.md for branch ${s.branch} against ${args.base}. The person approved the push up front, and goal passed that approval into this run, so push without asking.
 3. ${pushBy} Never check out or switch a branch, and never post or edit anything else on GitHub.
 
 Return status "opened" with the PR number and its head sha, or "stopped" with the reason (pr 0 and head "" when there is none).`,
@@ -99,7 +99,7 @@ async function verify(s) {
   ].join('\n')
   const verifier = (axis) => () =>
     agent(lines(axis), { label: `#${i.number} ${i.slug} · ${axis}`, phase: 'verify', agentType: 'macro-loop:verifier', isolation: 'worktree' })
-  // No security reviewer here: execute starts it in the background after it posts a PASS (#343).
+  // No security reviewer here: goal starts it in the background after it posts a PASS (#343).
   const [spec, standards, design] = await parallel([verifier('spec'), verifier('standards'), ...(i.design ? [verifier('design')] : [])])
   const verdictReports = { pr: s.pr, head: s.head, spec: spec ?? null, standards: standards ?? null, ...(i.design ? { design: design ?? null } : {}) }
   return { ...s, out: { ...s.out, verify: verdictReports } }

@@ -75,14 +75,14 @@ const mount = ($: any, surface: 'terminal' | 'desktop', isWorking = false) =>
   $.ui.mount({ ...BAND, plugin: PLUGIN, surface, props: { ...PROPS, isWorking } })
 const cell = async (ui: any, key: string) => (await ui.find({ key }))?.text
 
-test('the band follows next on every surface that draws it', async ($, on) => {
+test('the band follows goal on every surface that draws it', async ($, on) => {
   await setup($, on)
 
   const fresh = await mount($, 'terminal')
   expect(await fresh.find({ key: 'r0' })).toBeUndefined()
   await fresh.unmount()
 
-  await $.skill.prompt({ skill: 'macro-loop:next', text: '' })
+  await $.skill.prompt({ skill: 'macro-loop:goal', text: '' })
   await $.tool.call({ tool: 'Bash', command: 'node "/x/macro-loop/scripts/stage.mjs" --issue 12' })
 
   for (const surface of ['terminal', 'desktop'] as const) {
@@ -104,9 +104,9 @@ test('the band follows next on every surface that draws it', async ($, on) => {
 test('each Issue of the session gets its own row, the current one first', async ($, on) => {
   await setup($, on)
 
-  await $.skill.prompt({ skill: 'macro-loop:next', text: '' })
+  await $.skill.prompt({ skill: 'macro-loop:goal', text: '' })
   await $.tool.call({ tool: 'Bash', command: 'node "/x/macro-loop/scripts/stage.mjs" --issue 12' })
-  await $.skill.prompt({ skill: 'macro-loop:next', text: '' })
+  await $.skill.prompt({ skill: 'macro-loop:goal', text: '' })
   await $.tool.call({ tool: 'Bash', command: 'node "/x/macro-loop/scripts/stage.mjs" --issue 101' })
 
   const ui = await mount($, 'terminal')
@@ -187,10 +187,10 @@ test('a needs-decision label written under a goal shows its child held until its
   await after.unmount()
 })
 
-test('#239 AC5: an execute run draws each carried Issue as worked on, and none of the left ones', async ($, on) => {
+test('#239 AC5: a run draws each carried Issue as worked on, and none of the left ones', async ($, on) => {
   await setup($, on)
 
-  await $.skill.prompt({ skill: 'macro-loop:execute', text: '' })
+  await $.skill.prompt({ skill: 'macro-loop:goal', text: '' })
   await $.tool.call({ tool: 'Bash', command: 'node "/x/macro-loop/scripts/execute.mjs"' })
 
   for (const isWorking of [true, false]) {
@@ -199,7 +199,7 @@ test('#239 AC5: an execute run draws each carried Issue as worked on, and none o
       expect(await cell(ui, `r${i}-symbol`)).toBe('▶')
       expect(await cell(ui, `r${i}-number`)).toBe(n)
       expect(await cell(ui, `r${i}-track`)).toBe(t)
-      expect(await cell(ui, `r${i}-stage`)).toBe('execute')
+      expect(await cell(ui, `r${i}-stage`)).toBe('running')
     }
     expect(await ui.find({ key: 'r2' })).toBeUndefined()
     await ui.unmount()
@@ -217,7 +217,6 @@ test('a goal\'s children draw as a tree, each child\'s number still a link', asy
 
   await $.skill.prompt({ skill: 'macro-loop:goal', text: '' })
   await $.tool.call({ tool: 'Bash', command: 'node "/x/macro-loop/scripts/stage.mjs" --issue 26' })
-  await $.skill.prompt({ skill: 'macro-loop:next', text: '' })
   await $.tool.call({ tool: 'Bash', command: 'node "/x/macro-loop/scripts/stage.mjs" --issue 12' })
 
   const ui = await mount($, 'terminal')
@@ -225,5 +224,16 @@ test('a goal\'s children draw as a tree, each child\'s number still a link', asy
   expect(await cell(ui, 'r1-number')).toBe('└ #12')
   const links = await ui.findAll({ type: 'Link' })
   expect(links.map((l: any) => [l.props.label, l.props.href])).toContainEqual(['#12', 'https://github.com/o/r/issues/12'])
+  await ui.unmount()
+})
+
+test('#409 AC11: goal with an ordinary Issue draws its row and no goal row', async ($, on) => {
+  await setup($, on)
+  await $.skill.prompt({ skill: 'macro-loop:goal', text: '' })
+  await $.tool.call({ tool: 'Bash', command: 'node "/x/macro-loop/scripts/stage.mjs" --issue 12' })
+
+  const ui = await mount($, 'terminal', true)
+  expect(await cell(ui, 'r0-number')).toBe('#12')
+  expect(await ui.find({ key: 'r1' })).toBeUndefined()
   await ui.unmount()
 })
