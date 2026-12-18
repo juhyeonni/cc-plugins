@@ -770,9 +770,10 @@ test('#417 AC9: a merge counts by its success, whatever it prints', () => {
     [`${PUT} --jq '"merged=\\(.merged)"'`, 'merged=true\n'],
     [`${PUT} \\\n  -f merge_method=merge --silent\n`, ''],
     [`${PUT} -f sha="$(git rev-parse HEAD | head -1)" --silent`, ''],
-    // The exit code may be another command's: the output says it merged.
-    [`${PUT} | jq .merged`, 'true\n'],
-    [`${PUT} --jq .merged; git fetch origin`, 'true\n'],
+    [`${PUT} --jq '.sha | .[0:7]'`, '1c72504\n'],
+    // The exit code may be another command's: GitHub's message says it merged.
+    [`${PUT} | jq -r .message`, 'Pull Request successfully merged\n'],
+    [`${PUT}; git fetch origin`, '{"sha":"abc","merged":true,"message":"Pull Request successfully merged"}\n'],
   ]) assert.equal(rowFor(run(ran(command, out), two()), 12).tone, 'done', command)
 })
 
@@ -796,6 +797,18 @@ test('#417 AC10: a merge that fails, or of a PR no row holds, changes no row', (
   for (const command of [`${PUT} --silent || true`, `${PUT} --silent; echo ok`, `${PUT} 2>/dev/null | cat`, `${PUT} --silent &`,
     `${PUT} --silent\necho ok`, `echo "$(${PUT} --jq .sha 2>/dev/null)"`, `echo "\`${PUT} --silent\`"`])
     assert.equal(run(ran(command, 'ok\n'), s), s, command)
+  // Nor does another call's output, or one merge's message for another merge.
+  const body = '{"message":"Pull Request is not mergeable","status":"405"}'
+  const done = 'Pull Request successfully merged\n'
+  for (const [command, out] of [
+    [`${PUT} 2>/dev/null; gh api repos/o/r/pulls/112 --jq .mergeable`, `${body}true\n`],
+    [`${PUT} 2>/dev/null; gh api repos/o/r/pulls/112 --jq .mergeable`, `${body}\ntrue\n`],
+    [`${PUT} 2>/dev/null; gh api repos/o/r/pulls/7`, `${body}\n{"number":7,"merged":true}\n`],
+    [`${PUT} 2>/dev/null; gh api -X PUT repos/o/r/pulls/113/merge --jq .message`, `${body}\n${done}`],
+    [`${PUT} 2>/dev/null; gh api -X PUT repos/o/r/pulls/$P/merge --jq .message`, `${body}\n${done}`],
+    [`! ${PUT} 2>/dev/null`, body],
+    [`echo "$(${PUT} -f sha=$(git rev-parse HEAD) 2>/dev/null)"`, body],
+  ]) assert.equal(run(ran(command, out), s), s, command)
   // Reading whether a PR is merged merges nothing.
   assert.equal(run(ran('gh api repos/o/r/pulls/112 --jq .mergeable', 'true'), s), s)
 })
