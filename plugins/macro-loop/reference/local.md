@@ -56,20 +56,22 @@ A decision or criterion that turns out wrong is not yours to change: show the ne
 
 Set `Stage: implement`. Under **Tasks**, write one line per task, in order:
 
-- implementation: `- [ ] T1. <change>`
-- spec test: `- [ ] T3. Test AC1 · after T1`
+- `- [ ] T1. <behavior> (AC1, AC3)`
+- `- [ ] T2. <behavior> (AC2) · after T1`
+- `- [ ] T3. Run the project's tests (AC4)`
 
-One implementation task per behavior that could be committed alone: two things the person asked for are two tasks, even in one file. One spec test per `test` or `cmd` criterion, never `AC1-AC5` in one line. A `manual` criterion has none: it goes to the PR for the person. The last task runs the project's tests.
+One task per behavior that could be committed alone, with the criteria it meets: two things the person asked for are two tasks, even in one file. Its tests are part of it, never a task of their own. Every `test` and `cmd` criterion is named by a task; one that guards existing behavior can go with the last. A `manual` one is named by none: it goes to the PR for the person.
 
-With two or more implementation tasks, the person watches the work in Claude Code's task list, if the session has `TaskCreate` (load it with ToolSearch when it is deferred). Before changing any code, create one task per line, with the line's text as its subject, and set `addBlockedBy` for each `after`. Set a task to `in_progress` when you start it and to `completed` only when you tick its line. The record stays the source.
+With two or more behavior tasks, the person watches the work in Claude Code's task list, if the session has `TaskCreate` (load it with ToolSearch when it is deferred). Before changing any code, create one task per line, with the line's text as its subject, and set `addBlockedBy` for each `after`. Set a task to `in_progress` when you start it and to `completed` only when you tick its line. The record stays the source.
 
 ## 4. Build and test
 
 On the default branch, make a branch first, and write it on the `Branch:` line. Take one task at a time, and tick its line when it is done.
 
-- Before implementing, run each new criterion's check once: it has to fail. One that passes already checks nothing, unless it is marked `(guards existing behavior)`.
-- Commit each task that changed files, adding its own files by path, never `git add -A`. If a task needs a file listed under **Changed before the start**, stop and ask.
-- A failed spec test goes back to implementation. Never weaken a check or a test to make it pass.
+- For each behavior: write its tests, run them and see each new one fail for the missing behavior, implement, run them again, then commit tests and code together. A file that does not load shows nothing: for a function that does not exist yet, add an empty one first. A new test that passes already checks nothing, unless its criterion is marked `(guards existing behavior)`.
+- The project's tests pass at every commit. Add the task's own files by path, never `git add -A`. If a task needs a file listed under **Changed before the start**, stop and ask.
+- Never `git stash`, `git reset` or `git checkout -- <file>`: the person's own changes may be in the tree.
+- A failed check goes back to implementation. Never weaken a check or a test to make it pass.
 - Under **Results**, give each criterion `met` with the command and the line that shows it, `unmet` with the error, or `manual` with what to look at. Show the same here.
 - An idea outside the spec is one line under **Notes**. Do not build it.
 
