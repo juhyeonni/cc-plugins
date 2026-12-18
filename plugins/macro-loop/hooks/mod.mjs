@@ -3,6 +3,7 @@
 // The band only observes: every hook here returns what its next(e) settled to, and a parse failure never
 // changes that.
 import { offerGoalTool, registerGoal } from './goal.mjs'
+import { registerMode, showModeFrom, showSavedMode } from './mode.mjs'
 import { GAP, LINK_COLUMNS, initial, reduce, render, repoOf, signature } from './band.mjs'
 
 // Color only repeats the symbol; the stage, round and time are dim (D4).
@@ -149,6 +150,7 @@ export function bashEvents(command, r, at) {
 /** @type {import('claude-code').Register} */
 export const register = (on) => {
   registerGoal(on)
+  registerMode(on)
 
   on('skill.prompt', async ($, e, next) => {
     const r = await next(e)
@@ -167,6 +169,7 @@ export const register = (on) => {
       // A backgrounded or interrupted command has no answer to read yet.
       if (e.tool === 'Bash' && r2.deny === undefined && !r2.result?.backgroundTaskId && r2.result?.interrupted !== true) {
         for (const ev of bashEvents(e.command, r2, at)) await feed($, ev)
+        if (!r2.isError) showModeFrom($, e.command, r2.result?.stdout ?? r2.text)
       }
     } catch {}
     return r
@@ -193,6 +196,7 @@ export const register = (on) => {
     try {
       await offerGoalTool($)
     } catch {}
+    showSavedMode($).catch(() => {})
     return next(e)
   })
 
