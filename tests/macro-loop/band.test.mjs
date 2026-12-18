@@ -812,3 +812,56 @@ test('#417 AC10: a merge that fails, or of a PR no row holds, changes no row', (
   // Reading whether a PR is merged merges nothing.
   assert.equal(run(ran('gh api repos/o/r/pulls/112 --jq .mergeable', 'true'), s), s)
 })
+
+// #422: a merge call counts only where the shell runs it.
+const MERGE_112 = 'gh api -X PUT repos/o/r/pulls/112/merge'
+const MERGE_113 = 'gh api -X PUT repos/o/r/pulls/113/merge'
+
+test('#422 AC1: a merge call that is only quoted text changes no row', () => {
+  const s = two()
+  for (const command of [
+    `echo "${MERGE_112}"`,
+    `echo '${MERGE_112}'`,
+    `gh api -X POST repos/o/r/issues/12/comments -f body='Run ${MERGE_112} to merge' --jq .id`,
+    `gh api -X POST repos/o/r/issues/12/comments -f body="Run ${MERGE_112} to merge" --jq .id`,
+    `gh api -X PUT repos/o/r/issues/12/lock -f note="${MERGE_112}"`,
+    `echo "it's \\"quoted\\" && ${MERGE_112}"`,
+    `echo $'it\\'s && ${MERGE_112}'`,
+    `echo $'a \\\\\\' && ${MERGE_112}'`,
+    `gh api -X POST repos/o/r/issues/12/comments -f body=$'It\\'s approved. Run git fetch && ${MERGE_112} to merge' --jq .id`,
+    `echo "$'" '&& ${MERGE_112}'`,
+    `echo ${MERGE_112}`,
+    `git status # ${MERGE_112}`,
+  ]) assert.equal(run(ran(command, 'ok\n'), s), s, command)
+  // GitHub's message in the output is not about a merge that is only text.
+  for (const command of [`echo '${MERGE_112}'; cat log`, `cat <<'TXT'\n${MERGE_112}\nTXT`,
+    `cat <<-"TXT" <<B\nit's\n\tTXT\n${MERGE_112}\nB\necho ok`, `cat <<TXT\n${MERGE_112}`])
+    assert.equal(run(ran(command, 'Pull Request successfully merged\n'), s), s, command)
+})
+
+test('#422 AC2: a quoted merge call beside a real one marks only the real one\'s row', () => {
+  for (const command of [`echo "${MERGE_112}" && ${MERGE_113} --silent`, `echo '${MERGE_112}' && ${MERGE_113} --silent`]) {
+    const s = run(ran(command), two())
+    assert.deepEqual([rowFor(s, 12).tone, rowFor(s, 13).tone], ['you', 'done'], command)
+  }
+})
+
+test('#422 AC3: a merge the shell runs still marks its row done', () => {
+  for (const [command, out = ''] of [
+    ['gh api -X PUT "repos/o/r/pulls/112/merge" --silent'],
+    ["gh api --method=PUT '/repos/o/r/pulls/112/merge' --silent"],
+    [`${MERGE_112} -f commit_title="Merge it; it's done" -f merge_method='merge'`, 'Pull Request successfully merged'],
+    [`${MERGE_112} -f commit_title='Merge it'`],
+    [`git fetch origin && ${MERGE_112} --silent`],
+    [`echo $'it\\'s \\\\' && ${MERGE_112} --silent`],
+    [`grep -q ok <<< "$x" && ${MERGE_112} --silent`],
+    [`grep -q ok <<<ok && ${MERGE_112} --silent`],
+    [`git fetch && 2>/dev/null > out.json ${MERGE_112} 2>&1`],
+    [`cat > b.md <<'E' && ${MERGE_112} --jq .message\nit's\nE`, 'Pull Request successfully merged\n'],
+    [`cat > b.md <<-E\n\tit's\n\tE\n${MERGE_112} --jq .message`, 'Pull Request successfully merged\n'],
+    [`(cd /repo && GH_PAGER=cat ${MERGE_112} --silent)`],
+    [`echo "$(${MERGE_112} --jq .message)"`, 'Pull Request successfully merged\n'],
+    [`if ${MERGE_112} --jq .message; then echo ok; fi`, 'Pull Request successfully merged\nok\n'],
+    [`${MERGE_112} -f commit_message="$(cat <<'TXT'\nit's in\nTXT\n)"`, 'Pull Request successfully merged'],
+  ]) assert.equal(rowFor(run(ran(command, out), two()), 12).tone, 'done', command)
+})

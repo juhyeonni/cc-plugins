@@ -22,8 +22,10 @@ const PULLS = /repos\/\S+?\/pulls(?=["'\s]|$)/
 const PR_URL = /\/pull\/(\d+)/
 // The new PR's head branch, `<owner>:` left off; `implement` names it <n>-<slug> (#417).
 const HEAD = /\s(?:-f|-F|--raw-field|--field)[\s=]*["']?head=["']?(?:[\w-]+:)?([^\s"']*)/g
-const PUT = /(?:-X\s*|--method[=\s]+)PUT\b/
 const MERGE = /repos\/\S+?\/pulls\/([^\s\/]+)\/merge(?=["'\s;|&)`]|$)/g
+const MERGE_PATH = /^(?:https:\/\/[^\/]+\/|\/)?repos\/\S+?\/pulls\/([^\s\/]+)\/merge$/
+// What may stand before a command's name: a variable set for it, or a shell keyword.
+const BEFORE_NAME = /^(?:[A-Za-z_]\w*=[^]*|!|\{|if|then|else|elif|do|while|until|time)$/
 // What only a merge prints, and what gh prints for a refused call.
 const MERGED = /Pull Request successfully merged/
 // What lets a command succeed though a call in it failed: `;`, a pipe, `||`, `&`, a new line, a
@@ -106,6 +108,115 @@ function lastJson(out, ok) {
 // only of what is in it, and a jq filter's pipe is no shell pipe.
 const exitCounts = (cmd) => !HIDES_EXIT.test(cmd.trim().replace(/\\\n/g, ' ').replace(JQ_TEXT, '').replace(/\$\([^()]*\)/g, (s) => (GH_API.test(s) ? ';' : '')))
 
+// The commands the shell runs in `cmd`, substitutions included, each as its words with the quotes
+// off. A heredoc's text is no command (#422).
+function shellCommands(cmd) {
+  const found = []
+  let i = 0
+  // The heredocs opened on this line; their text starts on the next.
+  let heredocs = []
+  const skipHeredocs = () => {
+    for (const { tabs, tag } of heredocs) {
+      let line
+      do {
+        const to = cmd.indexOf('\n', i + 1)
+        line = cmd.slice(i + 1, to < 0 ? cmd.length : to)
+        i = to < 0 ? cmd.length : to
+      } while (i < cmd.length && (tabs ? line.replace(/^\t+/, '') : line) !== tag)
+    }
+    heredocs = []
+  }
+  const scan = (end) => {
+    let words = []
+    let word = null
+    let quoted = false
+    // The next word is a redirect's target, not one of the command's.
+    let target = false
+    const add = (text) => { word = (word ?? '') + text }
+    const endWord = () => {
+      if (word === null) return
+      if (!target) words.push(word)
+      word = null
+      target = false
+    }
+    const redirect = () => {
+      if (/^\d+$/.test(word ?? '')) word = null
+      endWord()
+      target = true
+    }
+    const endCommand = () => {
+      endWord()
+      if (words.length) found.push(words)
+      words = []
+      target = false
+    }
+    const substitution = (from, close) => {
+      i = from
+      scan(close)
+      add('$')
+    }
+    for (; i < cmd.length && (quoted || cmd[i] !== end); i++) {
+      const c = cmd[i]
+      if (c === '\\') {
+        i++
+        if (cmd[i] !== '\n') add(cmd[i] ?? '')
+      } else if (c === '"') {
+        quoted = !quoted
+        add('')
+      } else if (c === '`') substitution(i + 1, '`')
+      else if (c === '$' && cmd[i + 1] === '(') substitution(i + 2, ')')
+      else if (quoted) add(c)
+      else if (c === '$' && cmd[i + 1] === "'") {
+        // Unlike a plain '...', a $'...' string holds escapes, \' included.
+        const text = cmd.slice(i + 2).match(/^(?:[^'\\]|\\[^])*/)[0]
+        add(text)
+        i += 2 + text.length
+      } else if (c === "'") {
+        const close = cmd.indexOf("'", i + 1)
+        const to = close < 0 ? cmd.length : close
+        add(cmd.slice(i + 1, to))
+        i = to
+      } else if (c === '#' && word === null) {
+        while (i + 1 < cmd.length && cmd[i + 1] !== '\n') i++
+      } else if (cmd.startsWith('<<<', i)) {
+        redirect()
+        i += 2
+      } else if (cmd.startsWith('<<', i)) {
+        endWord()
+        const open = cmd.slice(i).match(/^<<(-?)[ \t]*\\?(["']?)([\w.-]+)\2/)
+        // A tag it cannot read: what follows may be text.
+        if (!open) i = cmd.length
+        else {
+          heredocs.push({ tabs: open[1] === '-', tag: open[3] })
+          i += open[0].length - 1
+        }
+      } else if (c === '<' || c === '>') {
+        redirect()
+        if (cmd[i + 1] === '&') i++
+      } else if (/[;|&()\n]/.test(c)) {
+        endCommand()
+        if (c === '\n') skipHeredocs()
+      } else if (/\s/.test(c)) endWord()
+      else add(c)
+    }
+    endCommand()
+  }
+  scan()
+  return found
+}
+
+// The PRs whose merge call the shell runs in `cmd`, as the paths name them.
+function mergesRun(cmd) {
+  const prs = shellCommands(cmd).flatMap((words) => {
+    const [gh, api, ...args] = words.slice(words.findIndex((w) => !BEFORE_NAME.test(w)))
+    if (!/^(?:.*\/)?gh$/.test(gh) || api !== 'api') return []
+    const puts = args.some((w, i) => /^(?:-X|--method=)PUT$/.test(w) || (/^(?:-X|--method)$/.test(w) && args[i + 1] === 'PUT'))
+    const path = args.map((w) => w.match(MERGE_PATH)).find(Boolean)
+    return puts && path ? [path[1]] : []
+  })
+  return [...new Set(prs)]
+}
+
 const num = (v) => (Number.isInteger(v) && v > 0 ? v : null)
 
 // The band events one main-loop Bash call gives: a stage check, a trust check, a PR created
@@ -155,10 +266,11 @@ export function bashEvents(command, r, at) {
     const issue = heads.length === 1 ? num(Number(/^(\d+)-/.exec(heads[0][1])?.[1])) : null
     if (num(pr) !== null) evs.push({ type: 'pr', pr, issue, at })
   }
-  if (!r.isError && GH_API.test(cmd) && PUT.test(cmd) && !HTTP_ERROR.test(`${out}\n${r.result?.stderr ?? ''}`)) {
-    const merges = [...new Set([...cmd.matchAll(MERGE)].map((m) => m[1]))]
+  const merges = r.isError ? [] : mergesRun(cmd)
+  if (merges.length && !HTTP_ERROR.test(`${out}\n${r.result?.stderr ?? ''}`)) {
+    const named = new Set([...cmd.matchAll(MERGE)].map((m) => m[1]))
     // With the exit code hidden, the message proves a merge only when there is one to mean.
-    if (exitCounts(cmd) || (merges.length === 1 && MERGED.test(out))) {
+    if (exitCounts(cmd) || (named.size === 1 && MERGED.test(out))) {
       for (const pr of merges.map(Number)) if (num(pr) !== null) evs.push({ type: 'merged', pr, at })
     }
   }
