@@ -2,7 +2,7 @@
 // A PR that shrinks a skill lowers its budget here.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -16,10 +16,10 @@ const BUDGETS = {
   'skills/execute/SKILL.md': 10050,
   // Counts both runs; a run reads the rules of one, local.md or core.md and the files it names (ADR-0023).
   'skills/goal/SKILL.md': 27400,
-  'skills/grilling/SKILL.md': 17000,
+  // Counts the two UI reference files, which a run reads only for a visible change (#408).
+  'skills/grilling/SKILL.md': 27450,
   'skills/implement/SKILL.md': 13000,
   'skills/init/SKILL.md': 8900,
-  'skills/mockup/SKILL.md': 16950,
   'skills/next/SKILL.md': 9725,
   'skills/open-pr/SKILL.md': 14594,
   'skills/quick/SKILL.md': 8950,
@@ -27,7 +27,6 @@ const BUDGETS = {
   'skills/spec/SKILL.md': 20350,
   'skills/status/SKILL.md': 7420,
   'skills/triage/SKILL.md': 14584,
-  'skills/ui-placement/SKILL.md': 14600,
   'skills/verify/SKILL.md': 15200,
 }
 
@@ -49,6 +48,15 @@ test('a load set is the file, the references it names and the files it links', (
 
 test('every skill and the verifier is within its budget', () => {
   assert.deepEqual(overBudget(PLUGIN, BUDGETS), [])
+})
+
+test('#408 AC2: grilling loads both UI reference files, and only for a visible change', () => {
+  const files = loadSet(PLUGIN, 'skills/grilling/SKILL.md')
+  for (const ref of ['reference/ui-placement.md', 'reference/mockup.md']) {
+    assert.ok(files.includes(ref), ref)
+    assert.ok(existsSync(join(PLUGIN, ref)), ref)
+  }
+  assert.match(readFileSync(join(PLUGIN, 'skills/grilling/SKILL.md'), 'utf8'), /Read `ui-placement\.md` and `mockup\.md` only for a visible change/)
 })
 
 test('a load set over its budget is named, with how far over', () => {

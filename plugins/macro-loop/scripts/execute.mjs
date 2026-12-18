@@ -18,7 +18,7 @@ import { statusLines } from './status.mjs'
 // The stages a machine can carry on without a person.
 export const START = ['implement', 'open-pr', 'verify']
 const UNTRUSTED = 'the PR author is not trusted: verify it with /macro-loop:verify'
-const NO_PLACEMENT = 'the spec has UI: yes and no Placement: line: choose one with /macro-loop:ui-placement'
+const NO_PLACEMENT = 'the spec has UI: yes and no Placement: line: choose one with /macro-loop:grilling'
 
 const lower = (login) => String(login ?? '').toLowerCase()
 

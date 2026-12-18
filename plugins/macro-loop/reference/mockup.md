@@ -1,15 +1,12 @@
----
-name: mockup
-description: Generate three mockup images per round for an Issue that changes what a person sees, with the image model in .github/macro-loop.json, post them on the Issue, and record the one the person picks as the spec's Mockup line. Without a provider, an API key or a gh that has --attach, ask the person to upload a mockup image instead. Use after ui-placement, when grilling settles a UI: yes Issue, or when a person asks for mockups of an Issue.
----
+# Mockups
 
-Give a `UI: yes` Issue a picture of where it is going: generate mockups, post them on the Issue, and hand the picked one to the spec. `grilling` calls this skill right after `ui-placement`. It also runs on its own with an Issue number.
+Give a `UI: yes` Issue a picture of where it is going: generate mockups, post them on the Issue, and hand the picked one to the spec. `grilling` reads this file right after the placement (`ui-placement.md`) and the design questions are settled. It also runs only this part when a person asks for mockups of an Issue.
 
-This skill is not a stage. A mockup sets the direction of the screen; image models can break small labels, so it is never a source for exact text.
+This is not a stage. A mockup sets the direction of the screen; image models can break small labels, so it is never a source for exact text.
 
-Before the first GitHub call, read `${CLAUDE_PLUGIN_ROOT}/reference/core.md` with the Read tool. This skill is the one exception to its REST-only rule: it posts images with `gh issue comment --attach`, and nothing else (ADR-0001).
+Before the first GitHub call, read `${CLAUDE_PLUGIN_ROOT}/reference/core.md` with the Read tool. These steps are the one exception to its REST-only rule: they post images with `gh issue comment --attach`, and nothing else (ADR-0001).
 
-The working tree is read-only, and that includes running the app or a browser in the checkout: see **Working tree before implement** in `${CLAUDE_PLUGIN_ROOT}/reference/workflow.md`. Every file this skill writes goes in a directory made with `mktemp -d`.
+The working tree is read-only, and that includes running the app or a browser in the checkout: see **Working tree before implement** in `${CLAUDE_PLUGIN_ROOT}/reference/workflow.md`. Every file these steps write goes in a directory made with `mktemp -d`.
 
 ## 1. Read the inputs
 
@@ -37,7 +34,7 @@ Write one prompt, in English, from:
 
 - The design answers `grilling` settled: the screen's purpose, its users, the mood, and the reference apps the person picked.
 - `DESIGN.md` at the root of the default branch, when it exists (`git show origin/<default>:DESIGN.md`): its colours, type, spacing and component rules, so a mockup does not invent a second look.
-- For a change to an existing screen, what `ui-placement` read: the host component, its widths, today's layout, and the chosen placement. Say in the prompt that only the placed change is new and the rest of the screen stays as it is. When the person gave a screenshot of today's screen, pass it to the script with `--image` as a reference.
+- For a change to an existing screen, what `ui-placement.md` had you read: the host component, its widths, today's layout, and the chosen placement. Say in the prompt that only the placed change is new and the rest of the screen stays as it is. When the person gave a screenshot of today's screen, pass it to the script with `--image` as a reference.
 - The screen size: a desktop screen at 16:9.
 
 Write the prompt with the Write tool into a file in a `mktemp -d` directory. Show the person the prompt and, for an existing screen, which reference image goes with it.
@@ -75,7 +72,7 @@ On a pick, the line for the spec is the picked image's URL:
 Mockup: <image URL>
 ```
 
-- **No spec yet** (`issue.spec` is `null`, as when `grilling` called this skill): give the line back. `spec` writes it right after `Placement:`.
+- **No spec yet** (`issue.spec` is `null`, as in a full interview): give the line back. `spec` writes it right after `Placement:`.
 - **A spec exists:** read the spec comment, put the line right after its `Placement:` line, replacing a `Mockup:` line that is already there, and change nothing else. Write the whole body to a file and save it with `gh api -X PATCH repos/{owner}/{repo}/issues/comments/<spec id> -F body=@<file>`. It counts as saved when the PATCH printed the id. If the spec has no `Placement:` line, put it after the `UI: yes` line.
 
 On a request for another round, go back to step 4 while rounds are left. A request after round 3 is refused: say that the two regenerations are spent, and offer the upload in step 3.
