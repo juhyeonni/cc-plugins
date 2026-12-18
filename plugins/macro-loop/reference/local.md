@@ -2,6 +2,8 @@
 
 How `goal` runs when its records are local: one goal, one record file, one draft PR. `core.md`, labels, trusted comments and verdicts do not apply. Nothing leaves this computer except what step 2's approval names.
 
+"Local" is where the records go. It never means that no PR is opened.
+
 `<dir>` is `dir` from `records.mjs`. Each Bash call is one command, run as written: no `;`, `&&`, `cd` or added `echo`.
 
 ## 1. Settle
@@ -37,14 +39,25 @@ PR: none
 
 The spec has the sections, the `check:` forms and the rules of `${CLAUDE_PLUGIN_ROOT}/skills/spec/WRITING-RULES.md`, so it can be posted on an Issue as it is. Run `node ${CLAUDE_PLUGIN_ROOT}/scripts/spec-check.mjs <record>` and close each gap in `uncovered` and `guardSuspects`.
 
+How the run ends is `end` in the output of `records.mjs --use local`. Never work it out yourself:
+
+| `end` | Put in `Approves:` | Say with it |
+|---|---|---|
+| `pr` | a push and one draft PR | nothing more |
+| `ask` | a push and one draft PR | "This includes a draft PR. Say `commits only` to leave it out." |
+| `body` | nothing leaves this computer | the PR's text will be shown and nothing pushed, because of `why`; offer no PR |
+| `commits` | nothing leaves this computer | nothing more |
+
+The person saying "no PR" makes it `commits`. The size of the change does not matter, and you recommend neither.
+
 Show the spec, and under it what a yes approves:
 
 ```text
-Goal: every test and cmd criterion in <record> is met, with its command and output shown in this conversation, <the draft PR is open | the work is committed>, and the record's `Branch:`, `PR:` and `Stage: <merge | done>` lines are written and shown.
-Approves: running the spec's commands and the project's tests, commits on <branch>, <push and one draft PR | nothing leaves this computer>.
+Goal: every test and cmd criterion in <record> is met, with its command and output shown in this conversation, <the work is committed | the work is committed and the PR's text is shown | the draft PR is open>, and the record's `Branch:`, `PR:` and `Stage: <done | done | merge>` lines are written and shown.
+Approves: running the spec's commands and the project's tests, commits on <branch>, <the words from the table>.
 ```
 
-Wait for the answer. On a yes, call the `set_goal` tool with the `Goal:` and `Approves:` lines and end the turn: the session then goes on by itself until the goal is met. Without that tool, show the same two lines as one `/goal` message ending in "Or 20 turns have passed." for the person to send. Nothing else is approved: an Issue, a comment or a label needs its own yes. Offer the PR only in a repo with a remote.
+Wait for the answer. On a yes, call the `set_goal` tool with the `Goal:` and `Approves:` lines and end the turn: the session then goes on by itself until the goal is met. Without that tool, show the same two lines as one `/goal` message ending in "Or 20 turns have passed." for the person to send. Nothing else is approved: an Issue, a comment or a label needs its own yes.
 
 A question the person has to answer stops the goal. After the answer, if tasks are left, call `set_goal` again with the same lines.
 
@@ -72,7 +85,7 @@ On the default branch, make a branch first, and write it on the `Branch:` line. 
 - The project's tests pass at every commit. Add the task's own files by path, never `git add -A`. If a task needs a file listed under **Changed before the start**, stop and ask.
 - Never `git stash`, `git reset` or `git checkout -- <file>`: the person's own changes may be in the tree.
 - A failed check goes back to implementation. Never weaken a check or a test to make it pass.
-- Under **Results**, give each criterion `met` with the command and the line that shows it, `unmet` with the error, or `manual` with what to look at. Show the same here.
+- Under the `## Results (self-checked)` heading, never under **Notes**, give each criterion `met` with the command and the line that shows it, `unmet` with the error, or `manual` with what to look at. Show the same here.
 - An idea outside the spec is one line under **Notes**. Do not build it.
 
 ## 5. Ship check
@@ -88,20 +101,27 @@ Otherwise go back to step 4, or stop and say what is in the way.
 
 ## 6. Draft PR
 
-When the approval did not name a PR, set `Stage: done` and go to step 7.
+When the approval named commits only, set `Stage: done` and go to step 7.
 
-Run `gh api repos/{owner}/{repo} --jq '[.fork, .permissions.push]'`. Go on only for `[false,true]`. For anything else, or with no `gh`, push nothing: write the body, show it, and say the person opens this one.
-
-Open one PR. Past about 400 changed lines, or when a part must ship or be reverted alone, propose a split before pushing.
-
-Push, then write the body and open the draft by steps 4 and 5 of `${CLAUDE_PLUGIN_ROOT}/skills/open-pr/SKILL.md`, with these differences:
+Otherwise read `${CLAUDE_PLUGIN_ROOT}/skills/open-pr/SKILL.md` with the Read tool, and write the body with every section of the template in its step 4, into `<record's name>.pr.md` beside the record. These differences apply:
 
 - the repo's own PR template wins over that one;
 - a `Closes #<n>` line only for an Issue the person named;
-- no link to the spec and no bare `AC1` or `D1`: a reviewer cannot see the record;
+- nothing about the record or the spec, which a reviewer cannot see;
 - each `manual` criterion goes under **Review focus**.
 
-Set `Stage: merge` and the `PR:` line. Never merge and never mark the draft ready.
+Then run this on the file, and rewrite each line it prints that speaks of the record or the spec, until none does:
+
+```text
+grep -nE "[Nn]ot in (the )?spec|[Ll]ocal record|\.macro-loop|\b(AC|D)[0-9]+\b" <file>
+```
+
+Last, by what the approval named:
+
+- **The PR's text only:** show the whole file in a code block. Push nothing, set `Stage: done`, and say the person opens it.
+- **A push and one draft PR:** push, and open the draft with that file by step 5 of `open-pr`. Past about 400 changed lines, or when a part must ship or be reverted alone, propose a split before pushing. Set `Stage: merge` and the `PR:` line.
+
+Never merge and never mark the draft ready.
 
 ## 7. Report
 

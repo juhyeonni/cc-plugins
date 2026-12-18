@@ -6,6 +6,12 @@
 //   node records.mjs --use local|github     for one run: "source" is "run", nothing is saved
 //   node records.mjs --set local|github     saves the person's choice
 //
+// `--use local` also prints how the run ends, `end` and `why`, so no run works it out for itself:
+//   commits   there is no remote to open a PR on
+//   body      a fork, no push access, or gh could not tell: show the PR's text, push nothing
+//   pr        the repo is set up for macro-loop, so the draft PR is part of the approval
+//   ask       any other repo the person can push to: ask for the draft PR with the approval
+//
 // `--use local` and `--set` make .macro-loop/ and check that git ignores it. The mod shows the mode
 // this prints (hooks/mode.mjs), so every run calls it with the mode it uses.
 //
@@ -45,6 +51,15 @@ function repoUsesGithub(root) {
   return Boolean(branch) && git(['cat-file', '-e', `${branch}:.github/macro-loop.json`], root).status === 0
 }
 
+function endOf(root, isGit, repoSetUp) {
+  if (!isGit || !line(git(['remote'], root))) return { end: 'commits', why: 'no remote' }
+  const gh = spawnSync('gh', ['api', 'repos/{owner}/{repo}', '--jq', '[.fork, .permissions.push] | tostring'], { cwd: root, encoding: 'utf8', timeout: 15_000 })
+  const access = line(gh)
+  if (access === null) return { end: 'body', why: 'gh could not read the repo' }
+  if (access !== '[false,true]') return { end: 'body', why: access.startsWith('[true') ? 'a fork' : 'no push access' }
+  return repoSetUp ? { end: 'pr', why: 'set up for macro-loop' } : { end: 'ask', why: 'not set up for macro-loop' }
+}
+
 function assertIgnored(dir, root) {
   if (line(git(['ls-files', '--', dir], root))) throw new Error(`${dir} has files git already tracks: untrack them first`)
   for (const name of ['.gitignore', 'config.json', 'record.md']) {
@@ -75,9 +90,10 @@ try {
   if (values.set || values.use === 'local') prepare(dir, root, isGit)
   if (values.set) save(dir, values.set)
   const own = ownMode(join(dir, 'config.json'))
-  const repo = own === null && isGit && repoUsesGithub(root)
-  const saved = { mode: own ?? (repo ? 'github' : null), source: own ? 'yours' : repo ? 'repo' : null, dir }
-  console.log(JSON.stringify(values.use ? { mode: values.use, source: 'run', dir } : saved))
+  const repoSetUp = isGit && repoUsesGithub(root)
+  const saved = own ? { mode: own, source: 'yours' } : repoSetUp ? { mode: 'github', source: 'repo' } : { mode: null, source: null }
+  const used = values.use ? { mode: values.use, source: 'run' } : saved
+  console.log(JSON.stringify({ ...used, dir, ...(values.use === 'local' ? endOf(root, isGit, repoSetUp) : {}) }))
 } catch (e) {
   console.error(`records: ${e.message}`)
   process.exit(1)
