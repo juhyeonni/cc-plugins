@@ -45,7 +45,7 @@ See each plugin's own README for details, setup, and usage.
 
 | Plugin | Description | Requirements | Version | Install |
 |---|---|---|---|---|
-| [baton](plugins/baton/) | Pass the work on cleanly between Claude sessions. | Claude Code with mods | 0.3.0 | `/plugin install baton@juhyeonni` |
+| [baton](plugins/baton/) | Pass the work on cleanly between Claude sessions. | Claude Code with mods | 0.4.0 | `/plugin install baton@juhyeonni` |
 | [cloud-session](plugins/cloud-session/) | Drive a Claude Code cloud session from your local session: create it with a task, send follow-ups, wait for its next reply, question or permission prompt without polling, answer with the choice you give, and read its result. | Claude Code CLI 2.1.333+ / Claude in Chrome / gh CLI | 0.1.0 | `/plugin install cloud-session@juhyeonni` |
 | [side](plugins/side/) | Side questions about the session, in separate threads in a pane that stays open. | Claude Code with mods | 0.2.1 | `/plugin install side@juhyeonni` |
 
