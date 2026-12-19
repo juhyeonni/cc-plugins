@@ -46,25 +46,25 @@ test('AC7: each Band row comes from its events', async (t) => {
   })
   await t.test('interview waiting on the person', () => {
     const s = run([skill('goal', 0), stage(108, 'grilling', 1, 'a decision is needed'), turnEnd(2 * MIN)])
-    assert.deepEqual(pick(idle(s, 5 * MIN)), { tone: 'you', stage: 'grilling', action: 'answer Qs', track: '●◐○○○○', round: '', time: '3m' })
+    assert.deepEqual(pick(idle(s, 5 * MIN)), { tone: 'you', stage: 'grilling', action: 'needs your answers', track: '●◐○○○○', round: '', time: '3m' })
   })
   await t.test('grilling skill with no stage', () => {
     const s = run([skill('goal', 0), stage(108, 'implement', 1), skill('grilling', 2), turnEnd(3)])
-    assert.equal(idle(s, MIN).action, 'answer Qs')
+    assert.equal(idle(s, MIN).action, 'needs your answers')
     assert.equal(idle(s, MIN).stage, 'grilling')
     assert.equal(idle(s, MIN).track, '●◐○○○○')
   })
-  await t.test('PASS: merge the PR', () => {
+  await t.test('PASS: needs your merge', () => {
     const s = run([skill('verify', 0), trust(109, 1, 12, 1), stage(12, 'merge', 2, 'the verdict for the current head is PASS'), turnEnd(3)])
-    assert.deepEqual(pick(idle(s, MIN)), { tone: 'you', stage: 'merge', action: 'merge the PR', track: '●●●●●◐', round: 'r1', time: '0m' })
-    assert.deepEqual(text(s, MIN, false), ['◆  #12  ●●●●●◐  merge  merge the PR  r1  0m'])
+    assert.deepEqual(pick(idle(s, MIN)), { tone: 'you', stage: 'merge', action: 'needs your merge', track: '●●●●●◐', round: 'r1', time: '0m' })
+    assert.deepEqual(text(s, MIN, false), ['◆  #12  ●●●●●◐  merge  needs your merge  r1  0m'])
   })
   await t.test('stop, with each short reason, at the last stage seen', () => {
     const at = (why) => idle(run([skill('goal', 0), stage(12, 'verify', 1), stage(12, 'stop', 2, why), turnEnd(3)]), MIN)
-    assert.equal(at('3 verdicts and the newest is NEEDS-FIX').action, 'decide: NEEDS-FIX 3×')
-    assert.equal(at('more than one state label: ready, needsInfo').action, 'decide: state labels conflict')
-    assert.equal(at('no rule fits: states=[] priority=true').action, 'decide: no rule fits')
-    assert.equal(at('something new \u001b[31m').action, 'decide: read the Issue')
+    assert.equal(at('3 verdicts and the newest is NEEDS-FIX').action, 'needs your decision: NEEDS-FIX 3×')
+    assert.equal(at('more than one state label: ready, needsInfo').action, 'needs your decision: state labels conflict')
+    assert.equal(at('no rule fits: states=[] priority=true').action, 'needs your decision: no rule fits')
+    assert.equal(at('something new \u001b[31m').action, 'needs your decision: read the Issue')
     assert.equal(at('x').stage, 'verify')
     assert.equal(at('x').track, '●●●●◐○')
     // No stage seen before the stop: no track, and the stage reads stop.
@@ -74,16 +74,16 @@ test('AC7: each Band row comes from its events', async (t) => {
   })
   await t.test('a skill asked a question, the turn ended', () => {
     const s = run([skill('goal', 0), stage(12, 'implement', 1), skill('implement', 2), turnEnd(10 * MIN)])
-    assert.deepEqual(pick(idle(s, 13 * MIN)), { tone: 'you', stage: 'implement', action: 'answer above', track: '●●◐○○○', round: '', time: '3m' })
+    assert.deepEqual(pick(idle(s, 13 * MIN)), { tone: 'you', stage: 'implement', action: 'needs your answer above', track: '●●◐○○○', round: '', time: '3m' })
   })
   await t.test('resumable', () => {
     const s = run([skill('goal', 0), stage(93, 'resumable', 1), turnEnd(2)])
-    assert.deepEqual(pick(idle(s, 2)), { tone: 'you', stage: 'triage', action: 'read reply', track: '◐○○○○○', round: '', time: '0m' })
+    assert.deepEqual(pick(idle(s, 2)), { tone: 'you', stage: 'triage', action: 'reply to read', track: '◐○○○○○', round: '', time: '0m' })
   })
   await t.test('wait', () => {
     const s = run([skill('goal', 0), stage(101, 'wait', 1), turnEnd(5 * MIN)])
-    assert.deepEqual(pick(idle(s, 125 * MIN)), { tone: 'other', stage: 'triage', action: '(requester)', track: '◐○○○○○', round: '', time: '2h' })
-    assert.deepEqual(text(s, 125 * MIN, false), ['◇  #101  ◐○○○○○  triage  (requester)  2h'])
+    assert.deepEqual(pick(idle(s, 125 * MIN)), { tone: 'other', stage: 'triage', action: 'waits for the requester', track: '◐○○○○○', round: '', time: '2h' })
+    assert.deepEqual(text(s, 125 * MIN, false), ['◇  #101  ◐○○○○○  triage  waits for the requester  2h'])
   })
   await t.test('stage.mjs failed', () => {
     const s = run([skill('goal', 0), stage(12, 'verify', 1), failed(12, 2)])
@@ -127,10 +127,10 @@ test('D8: a turn after a skill asked returns to ▶ while Claude works', () => {
   let s = run([skill('goal', 0), stage(12, 'implement', 1), skill('implement', 2), turnEnd(MIN), turnStart(20 * MIN)])
   assert.deepEqual([working(s, 21 * MIN).tone, working(s, 21 * MIN).time], ['run', '20m'])
   s = reduce(s, turnEnd(22 * MIN))
-  assert.deepEqual([idle(s, 25 * MIN).action, idle(s, 25 * MIN).time], ['answer above', '3m'])
+  assert.deepEqual([idle(s, 25 * MIN).action, idle(s, 25 * MIN).time], ['needs your answer above', '3m'])
   // A stage-derived ◆ row stays while Claude works on something else.
   const m = run([skill('goal', 0), stage(12, 'merge', 1), turnEnd(MIN), turnStart(2 * MIN)])
-  assert.equal(working(m, 3 * MIN).action, 'merge the PR')
+  assert.equal(working(m, 3 * MIN).action, 'needs your merge')
 })
 
 test('D10: a skill after a ◆ merge row starts a new run and keeps the Issue as a row', () => {
@@ -177,7 +177,7 @@ test('AC10: a failed stage check gives ? and keeps the Issue number', () => {
     assert.deepEqual([r.tone, r.issue], ['unknown', 12], JSON.stringify(ev))
   }
   // A good check afterwards recovers.
-  assert.equal(idle(run([failed(12, 2), stage(12, 'merge', 3)], s), MIN).action, 'merge the PR')
+  assert.equal(idle(run([failed(12, 2), stage(12, 'merge', 3)], s), MIN).action, 'needs your merge')
 })
 
 test('AC11: a tool.check ask leaves the band unchanged (D9 removed)', () => {
@@ -192,10 +192,10 @@ test('AC12: a ◆ row survives unrelated turns, and another Issue adds a row fir
     assert.equal(reduce(s, ev), s, ev.type)
     s = reduce(s, ev)
   }
-  assert.equal(idle(s, 9 * MIN).action, 'merge the PR')
+  assert.equal(idle(s, 9 * MIN).action, 'needs your merge')
   // stage.mjs for another Issue in the same goal run: both rows, the new one first.
   s = run([skill('goal', 10 * MIN), stage(12, 'merge', 10 * MIN), stage(93, 'resumable', 11 * MIN), turnEnd(11 * MIN)])
-  assert.deepEqual(rows(s, { now: 12 * MIN }).map((r) => [r.issue, r.action]), [[93, 'read reply'], [12, 'merge the PR']])
+  assert.deepEqual(rows(s, { now: 12 * MIN }).map((r) => [r.issue, r.action]), [[93, 'reply to read'], [12, 'needs your merge']])
   // A third Issue: the others follow, oldest first.
   s = run([turnStart(12 * MIN), skill('goal', 12 * MIN), stage(108, 'grilling', 12 * MIN), turnEnd(13 * MIN)], s)
   assert.deepEqual(rows(s, { now: 14 * MIN }).map((r) => r.issue), [108, 12, 93])
@@ -252,10 +252,10 @@ test('AC14: as the band narrows, whole columns drop in order and the rest line u
   const o = { isWorking: true, now: 34 * MIN, repo: REPO }
   const full = render(s, { ...o, columns: Infinity })
   assert.deepEqual(lines(full), [
-    '▶  #12   ●●●●◐○  verify                  r2  14m     [Spec]  [PR#109]',
-    '◆  #7    ●●●●●◐  merge     merge the PR  r3  34m     [Spec]  [PR#110]  [Verdict]',
-    '◆  #108  ●◐○○○○  grilling  answer Qs         24m',
-    '◆  #93   ◐○○○○○  triage    read reply        24m',
+    '▶  #12   ●●●●◐○  verify                        r2  14m     [Spec]  [PR#109]',
+    '◆  #7    ●●●●●◐  merge     needs your merge    r3  34m     [Spec]  [PR#110]  [Verdict]',
+    '◆  #108  ●◐○○○○  grilling  needs your answers      24m',
+    '◆  #93   ◐○○○○○  triage    reply to read           24m',
   ])
   const seen = []
   for (let c = 90; c >= 0; c--) {
@@ -479,7 +479,7 @@ test('a goal row comes first, its children under it, and merge is the person\'s 
   const kids = run([stage(27, 'verify', 2)], g)
   assert.deepEqual(rows(kids, { now: MIN, isWorking: true }).map((x) => x.issue), [26, 27])
   const m = run([stage(26, 'merge', 3, 'every child passed'), turnEnd(4)], kids)
-  assert.deepEqual(pick(idle(m, MIN)).action, 'merge the PRs')
+  assert.deepEqual(pick(idle(m, MIN)).action, 'needs your merges')
   assert.equal(idle(m, MIN).tone, 'you')
   assert.equal(run([stage(26, 'done', 5)], m).goal, undefined)
 })
@@ -533,16 +533,16 @@ const childRow = (s, issue = 27) => rows(s, { now: MIN, isWorking: false }).find
 test('AC1, AC3: under a goal, a child whose stage check needs a decision reads held; without a goal it reads grilling', () => {
   const ask = stage(27, 'grilling', 2, 'a decision is needed: D3')
   const g = goalOf(ask, turnEnd(3))
-  assert.deepEqual(pick(childRow(g)), { tone: 'you', stage: 'held', action: 'answer queue', track: '●◐○○○○', round: '', time: '0m' })
-  assert.equal(idle(g, MIN).action, 'answer queue')
-  assert.match(text(g, MIN, false)[1], /^◆ {2}└ #27 {2}●◐○○○○ {2}held +answer queue/)
-  assert.deepEqual(pick(idle(run([ask, turnEnd(3)]), MIN)), { tone: 'you', stage: 'grilling', action: 'answer Qs', track: '●◐○○○○', round: '', time: '0m' })
+  assert.deepEqual(pick(childRow(g)), { tone: 'you', stage: 'held', action: 'needs your answers', track: '●◐○○○○', round: '', time: '0m' })
+  assert.equal(idle(g, MIN).action, 'needs your answers')
+  assert.match(text(g, MIN, false)[1], /^◆ {2}└ #27 {2}●◐○○○○ {2}held +needs your answers/)
+  assert.deepEqual(pick(idle(run([ask, turnEnd(3)]), MIN)), { tone: 'you', stage: 'grilling', action: 'needs your answers', track: '●◐○○○○', round: '', time: '0m' })
 })
 
 test('AC2: the needs-decision label marks a child held under a goal; its next other stage check or the label\'s removal clears it', () => {
   const g = goalOf(stage(27, 'grilling', 2), turnEnd(3))
   const on = run([held(27, true, 4)], g)
-  assert.deepEqual([childRow(on).stage, childRow(on).action], ['held', 'answer queue'])
+  assert.deepEqual([childRow(on).stage, childRow(on).action], ['held', 'needs your answers'])
   assert.deepEqual([childRow(run([stage(27, 'implement', 5)], on)).stage], ['implement'])
   assert.equal(childRow(run([held(27, false, 5)], on)).stage, 'grilling')
   const other = run([held(31, true, 4)], g)
@@ -566,18 +566,18 @@ test('#239 AC2: a trust.mjs --pr for #13 ends its working state and sets its PR 
   const s = run([trustFull({ pr: 109, round: 2, issue: 13, spec: 555, verdict: 777 }, 3 * MIN)], carried())
   const [r12, r13] = rows(s, { now: 5 * MIN, isWorking: true })
   assert.deepEqual([r12.issue, r12.tone, r12.stage], [12, 'run', 'running'])
-  assert.deepEqual([r13.issue, r13.tone, r13.stage, r13.action, r13.round, r13.time], [13, 'you', 'verify', 'read report', 'r2', '2m'])
+  assert.deepEqual([r13.issue, r13.tone, r13.stage, r13.action, r13.round, r13.time], [13, 'you', 'verify', 'report to read', 'r2', '2m'])
   assert.deepEqual([s.waiting[1].pr, s.waiting[1].verdict, s.waiting[1].spec], [109, 777, 555])
   // A stage check ends it too and sets the row as today.
   const st = run([stage(12, 'merge', 4 * MIN), turnEnd(4 * MIN)], s)
-  assert.deepEqual(pick(idle(st, 5 * MIN)), { tone: 'you', stage: 'merge', action: 'merge the PR', track: '●●●●●◐', round: '', time: '1m' })
+  assert.deepEqual(pick(idle(st, 5 * MIN)), { tone: 'you', stage: 'merge', action: 'needs your merge', track: '●●●●●◐', round: '', time: '1m' })
 })
 
 test('#239 AC3: execute.mjs --report ends every row the run carried, at its last state', () => {
   const s = run([trustFull({ pr: 109, round: 2, issue: 13 }, 2 * MIN), { type: 'report', at: 3 * MIN }], carried())
   for (const w of [true, false])
     assert.deepEqual(rows(s, { now: 5 * MIN, isWorking: w }).map((r) => [r.issue, r.tone, r.action, r.track]),
-      [[12, 'you', 'read report', '●●◐○○○'], [13, 'you', 'read report', '●●●●◐○']])
+      [[12, 'you', 'report to read', '●●◐○○○'], [13, 'you', 'report to read', '●●●●◐○']])
   // A later turn does not bring them back to ▶.
   assert.deepEqual(rows(run([turnStart(6 * MIN)], s), { now: 7 * MIN, isWorking: true }).map((r) => r.tone), ['you', 'you'])
   // So does the session clearing.
@@ -698,7 +698,7 @@ test('#417 AC4, AC5: a row whose check failed stays with what was seen until a c
     // Reading its documents is no stage check.
     keeps(run([stage(13, 'implement', 6), trustFull({ pr: 112, round: 2, issue: 12, spec: 512, verdict: 712 }, 7)], s))
     s = run([stage(12, 'merge', 8), turnEnd(9)], s)
-    assert.deepEqual([rowFor(s, 12).action, rowFor(s, 12).round], ['merge the PR', 'r2'])
+    assert.deepEqual([rowFor(s, 12).action, rowFor(s, 12).round], ['needs your merge', 'r2'])
     assert.deepEqual(docs(s, 12), ['[Spec]', '[PR#112]', '[Verdict]'])
   }
 })
@@ -719,7 +719,7 @@ test('#417 AC4, AC5: a failed row taken back by its documents stays failed until
     assert.deepEqual([r.tone, r.action, r.track, r.round], ['unknown', 'stage check failed', '●●●●●◐', 'r2'])
     assert.deepEqual(docs(s, 12), ['[Spec]', '[PR#112]', '[Verdict]'])
     s = run([stage(12, 'merge', 8), turnEnd(9)], s)
-    assert.equal(rowFor(s, 12).action, 'merge the PR')
+    assert.equal(rowFor(s, 12).action, 'needs your merge')
   }
 })
 
@@ -734,13 +734,13 @@ test('#417 AC6: a failed check of an Issue never read leaves with the next Issue
 test('#417 AC7: a carried row reads verify once its PR is checked, whatever an earlier verdict says', () => {
   for (const verdict of [null, 777]) {
     const r = rowFor(run([trustFull({ pr: 109, round: 2, issue: 12, verdict }, 3)], carried()), 12)
-    assert.deepEqual([r.tone, r.stage, r.action, r.track], ['you', 'verify', 'read report', '●●●●◐○'])
+    assert.deepEqual([r.tone, r.stage, r.action, r.track], ['you', 'verify', 'report to read', '●●●●◐○'])
   }
 })
 
 test('#417 AC8: a carried row with no PR check keeps its start stage after the report', () => {
   const r = rowFor(reduce(carried(), { type: 'report', at: 3 }), 12)
-  assert.deepEqual([r.stage, r.action, r.track], ['implement', 'read report', '●●◐○○○'])
+  assert.deepEqual([r.stage, r.action, r.track], ['implement', 'report to read', '●●◐○○○'])
 })
 
 test('#417 AC9: a successful merge marks the PR\'s row done, and it leaves at the next turn', () => {
@@ -864,4 +864,121 @@ test('#422 AC3: a merge the shell runs still marks its row done', () => {
     [`if ${MERGE_112} --jq .message; then echo ok; fi`, 'Pull Request successfully merged\nok\n'],
     [`${MERGE_112} -f commit_message="$(cat <<'TXT'\nit's in\nTXT\n)"`, 'Pull Request successfully merged'],
   ]) assert.equal(rowFor(run(ran(command, out), two()), 12).tone, 'done', command)
+})
+
+// #433: the verifiers and the security reviewer a session starts in the background.
+const HEAD = 'a1b2c3d4e5f60718293a4b5c6d7e8f9001122334'
+const REVIEW_WAIT = 'the security review for this head has not reported (round 1, head a1b2c3d)'
+const { agentEvent } = await import(pathToFileURL(join(ROOT, 'plugins/macro-loop/hooks/mod.mjs')).href)
+const launch = (id, type, prompt, at = 0, result = {}) =>
+  agentEvent?.({ subagent_type: type, prompt }, { result: { status: 'async_launched', agentId: id, ...result } }, at) ?? null
+const verifier = (id, issue, at, result) => launch(id, 'macro-loop:verifier', `Axis: spec\nIssue: #${issue}\nSpec comment: 5\nHead: ${HEAD}`, at, result)
+const reviewer = (id, at, head = HEAD) => launch(id, 'macro-loop:security-reviewer', `Axis: security\nBase: origin/main\nHead: ${head}`, at)
+const agentEnd = (id, at) => ({ type: 'agentEnd', id, at })
+const agentTurn = (id, at) => ({ type: 'agentTurn', id, at })
+const verified = () => run([skill('goal', 0), stage(12, 'verify', 0), skill('verify', 0), trustFull({ pr: 109, round: 1, issue: 12, head: HEAD }, 0)])
+const passed = (why = 'the verdict for the current head is PASS', st = 'merge') => run([stage(12, st, MIN, why)], verified())
+const says = (r) => [r.tone, r.stage, r.action, r.track]
+
+test('#433 AC1: a row reads verify while a verifier of its Issue runs, also after the turn ended', () => {
+  let s = run([verifier('a', 12, MIN), verifier('b', 12, MIN), turnEnd(2 * MIN)], verified())
+  assert.deepEqual(says(idle(s, 3 * MIN)), ['run', 'verify', undefined, '●●●●◐○'])
+  assert.equal(idle(s, 3 * MIN).time, '3m')
+  s = reduce(s, agentEnd('a', 4 * MIN))
+  assert.equal(idle(s, 5 * MIN).tone, 'run')
+  s = reduce(s, agentEnd('b', 6 * MIN))
+  assert.deepEqual(says(idle(s, 7 * MIN)), ['you', 'verify', 'needs your answer above', '●●●●◐○'])
+  // The row has waited on the person since the last verifier ended, not since the turn did.
+  assert.equal(idle(s, 7 * MIN).time, '1m')
+})
+
+test('#433 AC1: a row that is not the current one shows its verifier too', () => {
+  const s = run([verifier('a', 12, MIN), stage(13, 'implement', 2 * MIN), turnEnd(2 * MIN)], verified())
+  assert.deepEqual(rows(s, { now: 3 * MIN }).map((r) => [r.issue, r.tone, r.stage]), [[13, 'you', 'implement'], [12, 'run', 'verify']])
+})
+
+test('#433 AC1: a goal row is not the person\'s turn while only its child\'s verifier runs', () => {
+  const s = goalOf(stage(27, 'verify', 2), verifier('a', 27, 3), turnEnd(4))
+  assert.deepEqual([idle(s, MIN).tone, idle(s, MIN).action], ['run', undefined])
+  assert.equal(idle(reduce(s, agentEnd('a', 5)), MIN).action, 'needs your answer above')
+  const w = goalOf(stage(27, 'verify', 2), trustFull({ pr: 109, issue: 27, head: HEAD }, 2), stage(27, 'wait', 2, REVIEW_WAIT), reviewer('r', 3), turnEnd(4))
+  assert.equal(idle(w, MIN).tone, 'run')
+  assert.equal(idle(reduce(w, agentEnd('r', 5)), MIN).action, 'needs a security review')
+})
+
+test('#433 AC3: an agent that names no row, and any other agent, changes no row', () => {
+  const s = run([turnEnd(1)], verified())
+  for (const ev of [verifier('a', 99, 2), reviewer('b', 2, 'f'.repeat(40)), agentEnd('zz', 2), agentTurn('zz', 2)]) {
+    assert.ok(ev)
+    assert.equal(reduce(s, ev), s, JSON.stringify(ev))
+  }
+  assert.equal(launch('c', 'general-purpose', 'Issue: #12'), null)
+  assert.equal(launch('c', 'macro-loop:verifier', 'no identifiers'), null)
+  // One that ran in the foreground has ended, a teammate's end is not known, a refused one never ran.
+  assert.equal(verifier('c', 12, 2, { status: 'completed' }), null)
+  assert.equal(verifier('c', 12, 2, { status: 'teammate_spawned' }), null)
+  assert.equal(agentEvent({ subagent_type: 'macro-loop:verifier', prompt: 'Issue: #12' }, { deny: 'no' }, 2), null)
+  // A row whose PR was seen with no head cannot tell whose reviewer it is.
+  const blind = run([skill('verify', 0), trustFull({ pr: 109, issue: 12 }, 0), turnEnd(1)])
+  assert.equal(reduce(blind, reviewer('b', 2)), blind)
+})
+
+test('#433 AC3: the glue reads the PR\'s head from trust.mjs', () => {
+  const out = JSON.stringify({ config: {}, pr: { number: 109, closes: 12, head: HEAD, round: 1 }, issue: { number: 12, spec: 5 } }) + '\n'
+  assert.equal(ran('node /x/macro-loop/scripts/trust.mjs --pr 109', out)[0].head, HEAD)
+})
+
+test('#433 AC4: after a PASS the merge is the person\'s, and the row names a review that runs', () => {
+  let s = run([reviewer('r', MIN), turnEnd(2 * MIN)], passed())
+  assert.deepEqual(says(idle(s, 5 * MIN)), ['you', 'merge', 'needs your merge · review running', '●●●●●◐'])
+  assert.deepEqual(text(s, 5 * MIN, false), ['◆  #12  ●●●●●◐  merge  needs your merge · review running  r1  3m'])
+  s = reduce(s, agentEnd('r', 5 * MIN))
+  assert.deepEqual(says(idle(s, 6 * MIN)), ['you', 'merge', 'needs your merge', '●●●●●◐'])
+  assert.equal(idle(s, 6 * MIN).time, '4m')
+  // A reviewer that waited for agents of its own goes on.
+  assert.equal(idle(reduce(s, agentTurn('r', 7 * MIN)), 8 * MIN).action, 'needs your merge · review running')
+  // A short head names the same PR.
+  assert.equal(idle(run([reviewer('r', MIN, HEAD.slice(0, 7)), turnEnd(2)], passed()), MIN).action, 'needs your merge · review running')
+})
+
+test('#433 AC4: the head survives the row leaving and coming back', () => {
+  const s = run([turnEnd(2 * MIN), skill('verify', 3 * MIN), trustFull({ issue: 12, spec: 5 }, 3 * MIN), stage(12, 'merge', 3 * MIN), reviewer('r', 3 * MIN), turnEnd(4 * MIN)], passed())
+  assert.equal(idle(s, 5 * MIN).action, 'needs your merge · review running')
+})
+
+test('#433 AC5: a wait for the security review sits on the merge cell', () => {
+  let s = run([turnEnd(2 * MIN)], passed(REVIEW_WAIT, 'wait'))
+  assert.deepEqual(says(idle(s, 3 * MIN)), ['you', 'merge', 'needs a security review', '●●●●●◐'])
+  s = reduce(s, reviewer('r', 3 * MIN))
+  assert.deepEqual(says(idle(s, 4 * MIN)), ['run', 'merge', 'review running', '●●●●●◐'])
+  s = reduce(s, agentEnd('r', 5 * MIN))
+  assert.deepEqual([idle(s, 6 * MIN).action, idle(s, 6 * MIN).time], ['needs a security review', '1m'])
+  // A skill that starts for another Issue, or takes the row back, loses none of it.
+  const other = run([skill('implement', 7 * MIN), stage(13, 'implement', 7 * MIN), turnEnd(8 * MIN)], s)
+  assert.deepEqual(says(rowFor(other, 12)), ['you', 'merge', 'needs a security review', '●●●●●◐'])
+  const back = run([skill('verify', 7 * MIN), trustFull({ pr: 109, round: 2, issue: 12, head: HEAD }, 7 * MIN), turnEnd(8 * MIN)], s)
+  assert.deepEqual([idle(back, 9 * MIN).stage, idle(back, 9 * MIN).action], ['merge', 'needs a security review'])
+  const asked = idle(run([turnEnd(2 * MIN)], passed('waiting for the requester; offer a draft of the questions', 'wait')), 3 * MIN)
+  assert.deepEqual(says(asked), ['other', 'triage', 'waits for the requester', '◐○○○○○'])
+})
+
+test('#433 AC6: no old wording is left in the band or its document', async () => {
+  const { readFileSync } = await import('node:fs')
+  const old = /merge the PRs?|answer Qs|answer queue|(?<!your )answer above|\bdecide: |read report|read reply|\(requester\)/
+  for (const f of ['hooks/band.mjs', 'BAND.md']) assert.doesNotMatch(readFileSync(join(ROOT, 'plugins/macro-loop', f), 'utf8'), old, f)
+})
+
+test('#433: a session cleared forgets its agents', () => {
+  const s = run([verifier('a', 12, 1), { type: 'sessionEnd', reason: 'clear', at: 2 }], verified())
+  assert.deepEqual(s, initial())
+})
+
+test('#433: agent events never mutate the state', () => {
+  const freeze = (o) => { if (o && typeof o === 'object') { Object.values(o).forEach(freeze); Object.freeze(o) } return o }
+  let s = freeze(passed())
+  for (const ev of [verifier('a', 12, 2), reviewer('r', 2), agentEnd('r', 3), agentTurn('r', 4), agentEnd('a', 5)]) {
+    const next = reduce(s, ev)
+    assert.notEqual(next, s, JSON.stringify(ev))
+    s = freeze(next)
+  }
 })

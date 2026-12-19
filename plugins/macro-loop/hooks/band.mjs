@@ -21,6 +21,11 @@
 // turn it is, until the band sees its result.
 //
 // `seen: true` (#417): the session read the Run's Issue, so a failed check of it keeps its row.
+//
+// state.agents = [{ id, issue, kind, running }] (#433): the verifiers (`verify`) and security
+// reviewers (`review`) the session started in the background, each on the Issue of the row it was
+// placed on. An ended one stays, as a reviewer that waits for agents of its own goes on later.
+// State without one has no key. `run.review: true` marks a `wait` for the security review.
 
 export const SKILLS = ['triage', 'grilling', 'research', 'spec', 'implement', 'open-pr', 'verify', 'goal']
 export const STAGES = ['triage', 'grilling', 'implement', 'open-pr', 'verify', 'resumable', 'wait', 'merge', 'stop', 'done', 'goal']
@@ -44,6 +49,9 @@ const SYMBOL = { run: '▶', you: '◆', other: '◇', unknown: '?', done: '✓'
 const INVISIBLE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g
 // Stages that leave a run on the person's turn: a skill started after one starts a new run.
 const STOPPED = ['merge', 'stop', 'resumable']
+// stage.mjs's `wait` for the security review (security.waitBeforeMerge), not for a requester.
+const REVIEW_WAIT = /^the security review for this head has not reported/
+const SHA = /^[0-9a-f]{7,40}$/
 // Owner and repo as GitHub names them, after an https, scp-like or ssh:// GitHub host.
 const REMOTE = /^(?:https:\/\/(?:[^@/\s]+@)?github\.com\/|git@github\.com:|ssh:\/\/git@github\.com(?::\d+)?\/)([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/i
 
@@ -57,11 +65,11 @@ const width = (s) => [...s].length
 const newRun = (at) => ({
   issue: null, skill: null, stage: null, why: null, failed: false,
   pr: null, round: null, running: false, since: at, idleSince: null, done: false,
-  spec: null, verdict: null, pos: null, carried: false, seen: false,
+  spec: null, verdict: null, pos: null, carried: false, seen: false, head: null, review: null,
 })
 
 // What a Run adopts from its Issue's waiting entry.
-const KEPT = ['pr', 'round', 'stage', 'spec', 'verdict', 'pos', 'held']
+const KEPT = ['pr', 'round', 'stage', 'spec', 'verdict', 'pos', 'held', 'head', 'review']
 
 const same = (a, b) => {
   if (a === b) return true
@@ -78,6 +86,7 @@ const copy = (s) => {
     cur: isObj(o.cur) ? { ...o.cur } : null,
     waiting: Array.isArray(o.waiting) ? o.waiting.filter(isObj).map((w) => ({ ...w })) : [],
     ...(isObj(o.goal) ? { goal: { ...o.goal } } : {}),
+    ...(Array.isArray(o.agents) ? { agents: o.agents.filter(isObj).map((a) => ({ ...a })) } : {}),
   }
 }
 
@@ -134,6 +143,10 @@ const dropRun = (s, issue) => {
 }
 
 const runs = (s) => (s.cur ? [s.cur, ...s.waiting] : s.waiting)
+const hasAgent = (agents, issue, kind) => posInt(issue) && agents.some((a) => a.running && a.issue === issue && a.kind === kind)
+const headOf = (ev) => (typeof ev.head === 'string' && SHA.test(ev.head) ? ev.head : null)
+// Either may be short, as `verify` may name a short sha.
+const sameHead = (a, b) => Boolean(a && b) && (a.startsWith(b) || b.startsWith(a))
 const carriedRun = (s, issue) => runs(s).find((r) => r.carried && r.issue === issue)
 const endCarried = (run, at) => Object.assign(run, { carried: false, idleSince: at })
 
@@ -180,7 +193,7 @@ const step = (s, ev) => {
         s.goal = { issue: null, hidden: false, done: 0, total: 0, merge: false, running: true, since: at, idleSince: null }
         return
       }
-      const stopped = s.cur && !s.cur.running && STOPPED.includes(s.cur.stage)
+      const stopped = s.cur && !s.cur.running && (STOPPED.includes(s.cur.stage) || (s.cur.stage === 'wait' && s.cur.review))
       if (stopped || s.cur?.done || s.cur?.failed) {
         if (s.cur && keep(s.cur)) park(s, s.cur)
         s.cur = newRun(at)
@@ -204,9 +217,11 @@ const step = (s, ev) => {
       s.cur.held = false
       s.cur.carried = false
       if (ev.ok === true && STAGES.includes(ev.stage)) {
-        Object.assign(s.cur, { stage: ev.stage, why: String(ev.why ?? ''), failed: false, done: false, seen: true })
+        const why = String(ev.why ?? '')
+        const review = ev.stage === 'wait' && REVIEW_WAIT.test(why)
+        Object.assign(s.cur, { stage: ev.stage, why, review, failed: false, done: false, seen: true })
         // D16: a stop keeps the last position seen; done fills the track.
-        if (POS[ev.stage] !== undefined) s.cur.pos = POS[ev.stage]
+        if (POS[ev.stage] !== undefined) s.cur.pos = review ? POS.merge : POS[ev.stage]
         if (ev.stage === 'done') {
           Object.assign(s.cur, { done: true, pos: TRACK.length })
           if (m !== null) takeWaiting(s, m)
@@ -231,7 +246,7 @@ const step = (s, ev) => {
       if (c) {
         endCarried(c, at)
         // #417 D5: its PR exists and its verdict is being settled; the next stage check says more.
-        Object.assign(c, { pos: POS.verify, pr: ev.pr, round: Number.isInteger(ev.round) && ev.round >= 0 ? ev.round : null, verdict: posInt(ev.verdict) ? ev.verdict : null })
+        Object.assign(c, { pos: POS.verify, pr: ev.pr, head: headOf(ev), round: Number.isInteger(ev.round) && ev.round >= 0 ? ev.round : null, verdict: posInt(ev.verdict) ? ev.verdict : null })
         if (ev.spec !== undefined) c.spec = posInt(ev.spec) ? ev.spec : null
         return
       }
@@ -243,6 +258,7 @@ const step = (s, ev) => {
       if (ev.pr != null) {
         Object.assign(s.cur, {
           pr: ev.pr,
+          head: headOf(ev),
           round: Number.isInteger(ev.round) && ev.round >= 0 ? ev.round : null,
           verdict: posInt(ev.verdict) ? ev.verdict : null,
         })
@@ -269,9 +285,33 @@ const step = (s, ev) => {
       // #417 D1, D2: only the Issue the PR's branch names gets it, and only on a row it has.
       const r = posInt(ev.pr) && posInt(ev.issue) ? runs(s).find((x) => x.issue === ev.issue) : null
       if (!r) return
-      // A verdict belongs to the PR it judged.
-      if (r.pr !== ev.pr) r.verdict = null
+      // A verdict and a head belong to their PR.
+      if (r.pr !== ev.pr) Object.assign(r, { verdict: null, head: null })
       r.pr = ev.pr
+      return
+    }
+    case 'agentStart': {
+      // An agent that fits no row must not mark another Issue's (ADR-0016).
+      if (typeof ev.id !== 'string' || !ev.id) return
+      const review = ev.kind === 'review'
+      const r = review ? runs(s).find((x) => sameHead(x.head, headOf(ev))) : runs(s).find((x) => posInt(ev.issue) && x.issue === ev.issue)
+      if (!r || !posInt(r.issue)) return
+      s.agents = [...(s.agents ?? []).filter((a) => a.id !== ev.id), { id: ev.id, issue: r.issue, kind: review ? 'review' : 'verify', running: true }]
+      return
+    }
+    case 'agentTurn': {
+      const a = s.agents?.find((x) => x.id === ev.id)
+      if (a) a.running = true
+      return
+    }
+    case 'agentEnd': {
+      const a = s.agents?.find((x) => x.id === ev.id)
+      if (!a?.running) return
+      a.running = false
+      const r = runs(s).find((x) => x.issue === a.issue)
+      // The row was Claude's until now; a merge was the person's all along.
+      const isClaudes = a.kind === 'verify' || r?.stage === 'wait'
+      if (r && !r.running && isClaudes && !hasAgent(s.agents, a.issue, a.kind)) r.idleSince = at
       return
     }
     case 'merged':
@@ -292,6 +332,7 @@ const step = (s, ev) => {
       if (ev.reason === 'clear' || ev.reason === 'resume') {
         Object.assign(s, initial())
         delete s.goal
+        delete s.agents
       }
   }
 }
@@ -351,29 +392,36 @@ const since = (run, now, idle) => elapsed(now - (idle ? (run.idleSince ?? run.si
 const stageAt = (run, fallback) => TRACK[run.pos] ?? fallback
 
 // D4: what a stopped Run's row says, from its stage, else its skill.
-const personRow = (run) => {
+const personRow = (run, isUnderReview) => {
   const key = run.stage ?? run.skill
-  if (key === 'merge') return { tone: 'you', stage: 'merge', action: 'merge the PR' }
-  if (key === 'stop') return { tone: 'you', stage: stageAt(run, 'stop'), action: `decide: ${shortReason(run.why)}` }
-  if (key === 'resumable') return { tone: 'you', stage: 'triage', action: 'read reply' }
-  if (key === 'wait') return { tone: 'other', stage: 'triage', action: '(requester)' }
-  if (key === 'grilling') return { tone: 'you', stage: 'grilling', action: 'answer Qs' }
-  if (key === 'run') return { tone: 'you', stage: stageAt(run, ''), action: 'read report' }
-  return { tone: 'you', stage: key ?? '', action: 'answer above' }
+  if (key === 'merge') return { tone: 'you', stage: 'merge', action: isUnderReview ? 'needs your merge · review running' : 'needs your merge' }
+  if (key === 'stop') return { tone: 'you', stage: stageAt(run, 'stop'), action: `needs your decision: ${shortReason(run.why)}` }
+  if (key === 'resumable') return { tone: 'you', stage: 'triage', action: 'reply to read' }
+  if (key === 'wait' && run.review) {
+    return isUnderReview ? { tone: 'run', stage: 'merge', action: 'review running' } : { tone: 'you', stage: 'merge', action: 'needs a security review' }
+  }
+  if (key === 'wait') return { tone: 'other', stage: 'triage', action: 'waits for the requester' }
+  if (key === 'grilling') return { tone: 'you', stage: 'grilling', action: 'needs your answers' }
+  if (key === 'run') return { tone: 'you', stage: stageAt(run, ''), action: 'report to read' }
+  return { tone: 'you', stage: key ?? '', action: 'needs your answer above' }
 }
 
 // One Run's row: { tone, issue, href, track, stage, action, round, time, links }.
-function rowOf(run, { isWorking, now, base, hasGoal }, isCur) {
+function rowOf(run, { isWorking, now, base, hasGoal, agents }, isCur) {
   const issue = posInt(run.issue) ? run.issue : null
   let row
-  if (run.failed) row = { tone: 'unknown', stage: stageAt(run, ''), action: 'stage check failed' }
-  else if (run.done) row = { tone: 'done', stage: 'merge' }
+  if (run.done && !run.failed) row = { tone: 'done', stage: 'merge' }
+  else if (hasAgent(agents, issue, 'verify')) row = { tone: 'run', stage: 'verify', time: since(run, now, false), pos: POS.verify }
+  else if (run.failed) row = { tone: 'unknown', stage: stageAt(run, ''), action: 'stage check failed' }
   else if (run.carried) row = { tone: 'run', stage: 'running', time: since(run, now, false) }
   else if (isCur && run.running && isWorking) {
     // With no skill started for it yet, a Run shows its Issue's stage.
     row = { tone: 'run', stage: run.skill ?? run.stage ?? '', time: since(run, now, false) }
-  } else if (hasGoal && isHeld(run)) row = { tone: 'you', stage: 'held', action: 'answer queue', time: since(run, now, true), pos: POS.grilling }
-  else row = { ...personRow(run), time: since(run, now, true) }
+  } else if (hasGoal && isHeld(run)) row = { tone: 'you', stage: 'held', action: 'needs your answers', time: since(run, now, true), pos: POS.grilling }
+  else {
+    const own = personRow(run, hasAgent(agents, issue, 'review'))
+    row = { ...own, time: since(run, now, own.tone !== 'run') }
+  }
   const { pos = run.pos, ...shown } = row
   return {
     ...shown,
@@ -393,16 +441,18 @@ export function bar(done, total) {
 }
 
 // The goal's row: its stage cell reads `goal N/M`, its track the bar of its children.
-// On the person's turn it says the merge, else the first child waiting for them.
-function goalRow(g, children, { isWorking, now, base }) {
+// On the person's turn it says the merge, else the first child waiting for them. While only a
+// verifier or the awaited review of a child runs, it is Claude's turn (#433).
+function goalRow(g, children, { isWorking, now, base, agents }) {
   const { done, total } = g
   const issue = posInt(g.issue) ? g.issue : null
   const row = { stage: total > 0 ? `goal ${done}/${total}` : 'goal' }
-  if (g.merge) Object.assign(row, { tone: 'you', action: 'merge the PRs', time: since(g, now, true) })
+  if (g.merge) Object.assign(row, { tone: 'you', action: 'needs your merges', time: since(g, now, true) })
   else if (g.running && isWorking) Object.assign(row, { tone: 'run', time: since(g, now, false) })
   else {
     const c = children.find((r) => r.tone === 'you')
-    Object.assign(row, { tone: 'you', action: c?.action ?? 'answer above', time: since(g, now, true) })
+    if (!c && children.some((r) => r.tone === 'run' && ['verify', 'review'].some((k) => hasAgent(agents, r.issue, k)))) Object.assign(row, { tone: 'run', time: since(g, now, false) })
+    else Object.assign(row, { tone: 'you', action: c?.action ?? 'needs your answer above', time: since(g, now, true) })
   }
   return { ...row, issue, href: base && issue ? `${base}/issues/${issue}` : null, track: bar(done, total), round: '', links: linksOf({}, base) }
 }
@@ -417,7 +467,7 @@ export function rows(state, opts) {
     const runs = cur ? [cur, ...waiting] : waiting
     const goal = isObj(state) && isObj(state.goal) && !state.goal.hidden ? state.goal : null
     if (!runs.length && !goal) return null
-    const ctx = { isWorking: o.isWorking === true, now: Number.isFinite(o.now) ? o.now : 0, base: repoBase(o.repo), hasGoal: goal !== null }
+    const ctx = { isWorking: o.isWorking === true, now: Number.isFinite(o.now) ? o.now : 0, base: repoBase(o.repo), hasGoal: goal !== null, agents: Array.isArray(state.agents) ? state.agents.filter(isObj) : [] }
     const out = runs.map((r) => rowOf(r, ctx, r === cur))
     return goal ? [goalRow(goal, out, ctx), ...out.map((r) => ({ ...r, child: true }))] : out
   } catch {
