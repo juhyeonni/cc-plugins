@@ -56,3 +56,9 @@ test('a failing usage call leaves the answer untouched', async () => {
   const $ = { session: { usage: async () => { throw new Error('no') } }, ui: {} }
   assert.deepEqual(await handler($, {}, async () => ({ text: 'ok' })), { text: 'ok' })
 })
+
+test('the line suggests the relay first, then the handoff', async () => {
+  const { hint } = await harness([])
+  const text = hint(71)
+  assert.ok(text.includes('/baton:relay') && text.indexOf('/baton:relay') < text.indexOf('/baton:handoff'))
+})
