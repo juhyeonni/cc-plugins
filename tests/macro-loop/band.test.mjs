@@ -982,3 +982,90 @@ test('#433: agent events never mutate the state', () => {
     s = freeze(next)
   }
 })
+
+// #436: every command the band reads counts only where the shell runs it.
+const STAGE_12 = 'node /x/scripts/stage.mjs --issue 12'
+const STAGE_433 = 'node /x/scripts/stage.mjs --issue 433'
+const REPORT_RUN = 'node /x/scripts/execute.mjs --report /tmp/r.json'
+const MERGE_STAGE = '{"stage":"merge","why":"x","gate":true}\n'
+const asText = (c) => [`echo '${c}'`, `echo "${c}"`, `echo ${c}`, `grep -rn '${c}' docs`, `cat > a.md <<'TXT'\n${c}\nTXT`, `git status # ${c}`]
+const working433 = () => run([skill('goal', 0), stage(433, 'implement', 1)])
+
+test('#436 AC1: a stage check that is only text changes no row', () => {
+  const s = working433()
+  for (const command of asText(STAGE_12)) for (const out of ['ok\n', MERGE_STAGE])
+    assert.equal(run(ran(command, out), s), s, command)
+})
+
+test('#436 AC2: a report that is only text leaves the run\'s rows running', () => {
+  const s = carried()
+  for (const command of asText(REPORT_RUN)) assert.equal(run(ran(command, 'ok\n'), s), s, command)
+})
+
+test('#436 AC3: a quoted stage check beside a real one changes only the real one\'s row', () => {
+  for (const command of [`echo '${STAGE_12}'; ${STAGE_433}`, `echo "${STAGE_12}" && ${STAGE_433}`, `cat <<T\n${STAGE_12}\nT\n${STAGE_433}`]) {
+    const s = run([...ran(command, MERGE_STAGE), turnEnd(9)], working433())
+    assert.deepEqual(rows(s, { now: 10 }).map((r) => [r.issue, r.stage]), [[433, 'merge']], command)
+  }
+})
+
+const TRUST_OUT = JSON.stringify({ config: {}, issue: { number: 12, spec: 999 }, pr: { number: 777, round: 3, closes: 12, head: HEAD, lastVerdict: 888 } }) + '\n'
+const ADD_HELD = "gh api -X POST repos/o/r/issues/12/labels -f labels[]=needs-decision"
+const DROP_HELD = 'gh api -X DELETE repos/o/r/issues/12/labels/needs-decision'
+const OTHERS = [
+  ['node /x/scripts/trust.mjs --issue 12 --pr 777', TRUST_OUT],
+  ['node /x/scripts/execute.mjs 12 13', '{"run":[{"number":12,"stage":"implement"}],"skip":[]}\n'],
+  ['gh api -X POST repos/o/r/pulls -f head=12-fix -F draft=true --jq .html_url', 'https://github.com/o/r/pull/777\n'],
+  [ADD_HELD, '[]\n'],
+  [DROP_HELD, '[]\n'],
+]
+
+test('#436 AC4: the other commands the band reads change no row when they are only text', () => {
+  for (const [c, out] of OTHERS) for (const command of asText(c)) {
+    assert.deepEqual(ran(command, out), [], command)
+    const s = two()
+    assert.equal(run(ran(command, out), s), s, command)
+  }
+})
+
+test('#436 AC5: a call inside another shell changes no row', () => {
+  for (const shell of ['bash -c', 'sh -c', 'eval']) for (const [c, s] of [[STAGE_12, working433()], [REPORT_RUN, carried()]])
+    assert.equal(run(ran(`${shell} "${c}"`, MERGE_STAGE), s), s, `${shell} ${c}`)
+})
+
+test('#436 AC6: each command still counts however the shell runs it', () => {
+  const forms = (script, args) => [
+    `node "/x/scripts/${script}" ${args}`, `node '/x/my scripts/${script}' ${args}`, `cd /repo && node /x/scripts/${script} ${args}`,
+    `GH_TOKEN=x node /x/scripts/${script} ${args}`, `R=/x/scripts; node $R/${script} ${args}`, `node "$R/${script}" ${args}`,
+    `O=$(node /x/scripts/${script} ${args}); echo "$O"`, `echo "$(node /x/scripts/${script} ${args})"`, `/x/scripts/${script} ${args}`,
+    `node --no-warnings /x/scripts/${script} ${args} 2>&1 | tail -1`, `"/opt/my node/node" "C:\\x\\scripts\\${script}" ${args}`,
+  ]
+  const types = (command, out) => ran(command, out).map((ev) => ev.type)
+  for (const [script, args, out, type] of [
+    ['stage.mjs', '--issue 12', MERGE_STAGE, 'stage'], ['stage.mjs', '--issue=12', MERGE_STAGE, 'stage'], ['stage.mjs', '--issue "12"', MERGE_STAGE, 'stage'],
+    ['trust.mjs', '--pr 777', TRUST_OUT, 'trust'], ['trust.mjs', '--issue=12', TRUST_OUT, 'trust'],
+    ['execute.mjs', '12 13', OTHERS[1][1], 'execute'], ['execute.mjs', '--report /tmp/r.json', '', 'report'],
+  ]) for (const command of forms(script, args)) assert.deepEqual(types(command, out), [type], command)
+
+  const around = (c) => [c, `cd /repo && ${c}`, `GH_PAGER=cat ${c}`, `O=$(${c}); echo "$O"`, c.replace(/repos\/\S+/, '"$&"'), c.replace(/repos\/\S+/, "'/$&'"),
+    c.replace(/-X (\w+)/, '--method $1'), c.replace(/-X (\w+)/, '--method=$1'), c.replace(/-X (\w+)/, '-X$1')]
+  for (const command of around(OTHERS[2][0])) {
+    const [ev] = ran(command, OTHERS[2][1])
+    assert.deepEqual([ev?.type, ev?.pr, ev?.issue], ['pr', 777, 12], command)
+  }
+  assert.deepEqual(ran(ADD_HELD, '[]\n').map((ev) => [ev.type, ev.issue, ev.held]), [['held', 12, true]])
+  const add = ADD_HELD.replace(/labels\[\]=.*/, "'$&'")
+  for (const [c, on] of [[add, true], [add.replace('-X POST ', ''), true], [DROP_HELD, false]])
+    for (const command of around(c).filter((x) => c !== DROP_HELD || !x.startsWith('O='))) assert.deepEqual(ran(command, '[]\n').map((ev) => [ev.type, ev.issue, ev.held]), [['held', 12, on]], command)
+})
+
+test('#436: a label removed inside $(...) counts, which it did not before', () => {
+  assert.deepEqual(ran(`O=$(${DROP_HELD}); echo "$O"`, '[]\n').map((ev) => [ev.type, ev.issue, ev.held]), [['held', 12, false]])
+})
+
+test('#436 AC7: a stage check that ran and failed draws its row', () => {
+  for (const [r, command] of [[{ isError: true, text: 'boom' }, STAGE_12], [{ result: { stdout: 'no json\n' } }, `cd /repo && ${STAGE_12}`]]) {
+    const row = rowFor(run(bashEvents(command, r, 5), two()), 12)
+    assert.deepEqual([row.tone, row.action], ['unknown', 'stage check failed'], command)
+  }
+})
