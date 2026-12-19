@@ -4,14 +4,15 @@
 // `macro-loop-report` block (agents/verifier.md); the verdict and the opening paragraph come
 // from those blocks alone, never from the prose, which is posted under them as it is.
 //
-//   node verdict.mjs --round <n> --head <sha> --branch <name> [--pr <n>] (--issue <n> | --agent <id> | <report file>)...
+//   node verdict.mjs --round <n> --head <sha> --branch <name> [--pr <n>] [--since <time>] (--issue <n> | --agent <id> | <report file>)...
 //   node verdict.mjs --security --head <sha> (--agent <id> | <report file>)
 //
 // Give one spec and one standards report per Issue the PR closes, plus one design report for an
 // Issue whose spec has `UI: yes`: as `--agent <id>`, the report
 // verifier-report.mjs saved when that agent stopped (#176), or as a file. `--issue <n>` finds the
 // saved reports of that Issue and `--head` itself, the newest per axis, for a workflow run, which
-// gives no agent ids (#420). A report that names no head, or another one, is refused. The verdict takes no
+// gives no agent ids (#420). It needs `--since`, the time execute.mjs printed for that run, and
+// ignores every report saved before it (#426). A report that names no head, or another one, is refused. The verdict takes no
 // security report: the security review runs after a PASS and posts a comment of its own (#343),
 // which `--security` writes from the security reviewer's one report to `security-<head>.md`.
 // A PASS heading counts the criteria run over every Issue, and a PASS with no criterion run
@@ -368,26 +369,31 @@ function rawBlock(text) {
   }
 }
 
-const notSaved = (axis, issue, head) =>
-  new Error(`INCONCLUSIVE: no saved ${axis} report for #${issue} at ${head}: the hook saved none, or the report does not name this Issue and head. Restart Claude Code, so the plugin's hooks load again, then verify again`)
+const notSaved = (axis, issue, head, since) =>
+  new Error(`INCONCLUSIVE: no saved ${axis} report for #${issue} at ${head} since ${since}: the hook saved none, or the report does not name this Issue and head. Restart Claude Code, so the plugin's hooks load again, then verify again`)
 
-// The newest saved report per axis for each Issue at this head (#420), read without checking its
-// block: an invalid newest one is refused later, and no older one stands in for it.
-function savedFor(issues, head) {
+// A time in the form toISOString gives, as execute.mjs prints it.
+const isTime = (s) => /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(s ?? '') && !Number.isNaN(Date.parse(s))
+
+// The newest report per axis for each Issue at this head (#420), of those saved since the run was
+// prepared: one that was not saved, or cannot be read, leaves its axis without a report, and an
+// earlier run's never stands in for it (#426). Its block is checked later.
+function savedFor(issues, head, since) {
   const dir = reportsDir()
   const names = existsSync(dir) ? readdirSync(dir).filter((f) => /^[A-Za-z0-9]+\.md$/.test(f)) : []
   const newest = new Map()
   for (const name of names) {
     const file = join(dir, name)
+    const at = statSync(file).mtimeMs
+    if (at < Date.parse(since)) continue
     const text = readFileSync(file, 'utf8')
     const d = rawBlock(text)
     if (!isObject(d) || !issues.includes(d.issue) || !sameHead(d.head, head)) continue
     const key = `${d.axis} ${d.issue}`
-    const at = statSync(file).mtimeMs
     if (!(newest.get(key)?.at >= at)) newest.set(key, { file, text, at })
   }
   for (const issue of issues) {
-    for (const axis of ['spec', 'standards']) if (!newest.has(`${axis} ${issue}`)) throw notSaved(axis, issue, head)
+    for (const axis of ['spec', 'standards']) if (!newest.has(`${axis} ${issue}`)) throw notSaved(axis, issue, head, since)
   }
   // In the order the Issues were given, not the order of the files.
   const found = issues.flatMap((issue) => ['spec', 'standards', 'design'].map((axis) => newest.get(`${axis} ${issue}`))).filter(Boolean)
@@ -403,7 +409,7 @@ function checkHeads(reports, names, head) {
 function main(argv) {
   const { values, positionals } = parseArgs({
     args: argv,
-    options: { round: { type: 'string' }, head: { type: 'string' }, branch: { type: 'string' }, pr: { type: 'string' }, agent: { type: 'string', multiple: true }, issue: { type: 'string', multiple: true }, security: { type: 'boolean' } },
+    options: { round: { type: 'string' }, head: { type: 'string' }, branch: { type: 'string' }, pr: { type: 'string' }, since: { type: 'string' }, agent: { type: 'string', multiple: true }, issue: { type: 'string', multiple: true }, security: { type: 'boolean' } },
     allowPositionals: true,
   })
   if (!isSha(values.head)) throw new Error('--head takes the commit sha the verifiers judged')
@@ -411,12 +417,13 @@ function main(argv) {
   const given = values.issue ?? []
   if (!given.every((n) => /^[1-9]\d*$/.test(n))) throw new Error('--issue takes an Issue number')
   const issues = [...new Set(given.map(Number))]
+  if (issues.length && !isTime(values.since)) throw new Error('--issue needs --since, the time execute.mjs printed for this run')
   if (!positionals.length && !agents.length && !issues.length) throw new Error('no reports given')
   const names = [...positionals, ...agents.map((id) => `the report of verifier ${id}`)]
   const texts = [...positionals.map((file) => readFileSync(file, 'utf8')), ...agents.map(savedReport)]
   const named = texts.map((text, k) => parseReport(text, names[k]))
   checkHeads(named, names, values.head)
-  const reports = [...named, ...(issues.length ? savedFor(issues, values.head) : [])]
+  const reports = [...named, ...(issues.length ? savedFor(issues, values.head, values.since) : [])]
   if (values.security) {
     if (reports.length !== 1) throw new Error(`--security takes one report, not ${reports.length}`)
     return write(`security-${values.head}.md`, securityComment({ head: values.head, report: reports[0] }), 1)
@@ -434,7 +441,7 @@ function main(argv) {
   const comment = verdict({ round: Number(values.round), head: values.head, branch: values.branch, reports, specEdits, waitForSecurity })
   for (const d of specReports) checkCoverage(d, specs.get(d.issue))
   for (const n of issues) {
-    if (isUiSpec(specs.get(n)?.body) && !reports.some((r) => r.data.axis === 'design' && r.data.issue === n)) throw notSaved('design', n, values.head)
+    if (isUiSpec(specs.get(n)?.body) && !reports.some((r) => r.data.axis === 'design' && r.data.issue === n)) throw notSaved('design', n, values.head, values.since)
   }
   checkDesign(reports, specs)
   return write(`verdict-${values.head}.md`, comment, 2)

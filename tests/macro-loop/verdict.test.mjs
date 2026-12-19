@@ -316,14 +316,16 @@ test('--agent <id> with no saved report prints nothing to post and names the id'
 
 // Runs the script with --issue over a reports directory; a later entry in `saved` was saved later.
 const OTHER = 'a'.repeat(40)
-function runIssues(saved, issues = [12], gh = GH(), head = HEAD) {
+// The first is saved at SINCE exactly; `since: null` leaves the option out.
+const SINCE = '1970-01-01T00:16:40.000Z'
+function runIssues(saved, issues = [12], gh = GH(), head = HEAD, since = SINCE) {
   const reports = mkdtempSync(join(tmpdir(), 'reports-'))
   saved.forEach((text, k) => {
     const file = join(reports, `a${saved.length - k}f.md`)
     writeFileSync(file, text)
     utimesSync(file, 1000 + k, 1000 + k)
   })
-  const args = ['--round', '1', '--head', head, '--branch', '12-csv', ...issues.flatMap((n) => ['--issue', String(n)])]
+  const args = ['--round', '1', '--head', head, '--branch', '12-csv', ...issues.flatMap((n) => ['--issue', String(n)]), ...(since === null ? [] : ['--since', since])]
   const r = spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', env: { ...ghEnv(gh), MACRO_LOOP_REPORTS: reports } })
   return r.status === 0 ? { ...r, comment: readFileSync(r.stdout.split('\n')[0], 'utf8') } : r
 }
@@ -389,8 +391,31 @@ test('#420 AC6: an axis with no matching report posts nothing, names the Issue a
 
 test('#420: a bad --issue, or a reports directory that does not exist, posts nothing', () => {
   nothingPosted(runIssues(ok(), ['x']), /--issue takes/)
-  const r = spawnSync(process.execPath, [SCRIPT, '--round', '1', '--head', HEAD, '--branch', '12-csv', '--issue', '12'], { encoding: 'utf8', env: { ...ghEnv(GH()), MACRO_LOOP_REPORTS: join(tmpdir(), 'no-such-dir-420') } })
+  const r = spawnSync(process.execPath, [SCRIPT, '--round', '1', '--head', HEAD, '--branch', '12-csv', '--issue', '12', '--since', SINCE], { encoding: 'utf8', env: { ...ghEnv(GH()), MACRO_LOOP_REPORTS: join(tmpdir(), 'no-such-dir-420') } })
   nothingPosted(r, /#12/, /[Rr]estart Claude Code/)
+})
+
+test('#426 AC1: a report saved before --since never stands in for a newer one that cannot be used', () => {
+  const [specReport, standardsReport] = ok()
+  const at = (s) => new Date(s * 1000).toISOString()
+  const broken = SPEC_PROSE + '\n\n```macro-loop-report\n{"axis": "spec",\n```\n'
+  const noHead = SPEC_PROSE + block(spec({ head: undefined }))
+  // The two valid reports are saved at 1000 and 1001 seconds, the rest from 1002 on.
+  for (const newer of [[standardsReport], [standardsReport, broken], [standardsReport, noHead]])
+    nothingPosted(runIssues([specReport, standardsReport, ...newer], [12], GH(), HEAD, at(1002)), /INCONCLUSIVE/, /no saved spec report for #12/)
+})
+
+test('#426 AC2: reports saved at or after --since give the comment --agent gives', () => {
+  const [specReport, standardsReport] = ok()
+  const byAgent = runAgents({ aspec1: specReport, astd2: standardsReport }, ['aspec1', 'astd2'])
+  const old = ok(spec({ criteria: [unmet('AC1', 'CSV quoted fields'), met('AC2', 'empty input')] }))
+  const r = runIssues([...old, specReport, standardsReport], [12], GH(), HEAD, '1970-01-01T00:16:42.000Z')
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(r.comment, readFileSync(byAgent.stdout.split('\n')[0], 'utf8'))
+})
+
+test('#426 AC2: --issue without a --since that is a time posts nothing and names the option', () => {
+  for (const since of [null, '', 'yesterday', '1000', '2026-12-19', '2026-13-40T00:00:00.000Z']) nothingPosted(runIssues(ok(), [12], GH(), HEAD, since), /--since/)
 })
 
 test("#420 AC1: the verifier's instructions ask for the head in every axis's block", () => {

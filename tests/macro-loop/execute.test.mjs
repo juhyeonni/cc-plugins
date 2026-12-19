@@ -495,11 +495,19 @@ test('#420 AC5: a run returns the PR, the head and the finished axes, and no tex
 
 test("#420 AC7, #395 D11: the run's step 4 has the script find the reports, copies none, and posts nothing on a failure", () => {
   const step = runStep4()
-  assert.match(step, /verdict\.mjs --round <N> --head <head> --branch <branch> --pr <pr> --issue <n>`/)
+  assert.match(step, /verdict\.mjs --round <N> --head <head> --branch <branch> --pr <pr> --issue <n> --since <since>`/)
   assert.match(step, /Never write a report to a file/)
   assert.match(step, /`finished` lacks `spec`, `standards` or, for a `UI: yes` spec, `design`/)
   assert.match(step, /the script fails, post nothing/)
   assert.doesNotMatch(step, /each to its own file|in place of `--agent`/)
+})
+
+test('#426 AC3: execute.mjs prints the time it ran, and the steps of a run pass it to the script', () => {
+  const before = Date.now()
+  const { since } = runExecute({ stdout: [[]] }).out
+  assert.equal(new Date(since).toISOString(), since)
+  assert.ok(Date.parse(since) >= before && Date.parse(since) <= Date.now())
+  assert.match(runStep4(), /`since`[^.]*`execute\.mjs`[^.]*this run/)
 })
 
 // Runs a wrapper as the Workflow tool does, and gives its meta and the calls it makes to saved workflows.
