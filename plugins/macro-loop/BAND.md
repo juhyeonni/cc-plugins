@@ -99,6 +99,7 @@ Whole columns drop, never parts of one row, so the rows stay lined up: the round
 - State lives in memory: it is cleared on `/clear`, `--resume` and a plugin reload. A resumed `goal` refills it at its next stage check.
 - Of the agents running in the background, the band follows only the verifiers and security reviewers the session itself starts; a workflow's, and every other agent, change no row. A security reviewer that ends its turn to wait for agents of its own counts as ended until it goes on.
 - A row reads `merge` only after a stage check says so. When `verify` runs on its own, outside `goal`, its row stays on `verify` after a PASS.
+- A command counts only where the shell runs it: one that is only text, such as in an `echo` or a heredoc, changes no row. A call inside another shell, such as `bash -c "..."`, is not read either; the next plain stage check shows the state.
 - One session's band knows only that session's Issues.
 - While a permission dialog is up, the terminal does not draw the band; the dialog is the signal.
 - Opening a link depends on the terminal. In the Windows fullscreen CLI, Alt+click opens it once (Ctrl+click opens it twice: the fullscreen UI and the terminal both handle it). In herdr on macOS, Ctrl+click opens it; Shift+Cmd+click leaves it to the terminal's own link handling. Elsewhere, click the way your terminal opens OSC 8 links (often Ctrl+click or Cmd+click).

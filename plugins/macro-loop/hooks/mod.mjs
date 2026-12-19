@@ -11,17 +11,13 @@ const TONE = { run: 'suggestion', you: 'warning', other: 'inactive', unknown: 'e
 const TONED = ['symbol', 'track', 'action']
 const DIM = ['stage', 'round', 'time']
 
-// Matched by script name, so any quoting of the path and any compound prefix still match.
-const STAGE = /(?:^|[\s"'\/\\])stage\.mjs["']?\s+(?:[^|;&\n]*?\s)?--issue(?:=|\s+)["']?(\d+)/
-const TRUST = /(?:^|[\s"'\/\\])trust\.mjs["']?\s+(?:[^|;&\n]*?\s)?--(?:pr|issue)(?:=|\s+)["']?\d+/
-const REPORT = /(?:^|[\s"'\/\\])execute\.mjs["']?\s+(?:[^|;&\n]*?\s)?--report\b/
-const EXECUTE = /(?:^|[\s"'\/\\])execute\.mjs["']?(?=[\s|;&]|$)/
+const NODE = /^(?:.*[\/\\])?node(?:\.exe)?$/
+const GH = /^(?:.*\/)?gh$/
 const GH_API = /\bgh\s+api\b/
-const POST = /(?:-X\s*|--method[=\s]+)POST\b/
-const PULLS = /repos\/\S+?\/pulls(?=["'\s]|$)/
+const PULLS_PATH = /^(?:https:\/\/[^\/]+\/|\/)?repos\/\S+?\/pulls$/
 const PR_URL = /\/pull\/(\d+)/
 // The new PR's head branch, `<owner>:` left off; `implement` names it <n>-<slug> (#417).
-const HEAD = /\s(?:-f|-F|--raw-field|--field)[\s=]*["']?head=["']?(?:[\w-]+:)?([^\s"']*)/g
+const HEAD = /^head=(?:[\w-]+:)?(.*)$/
 const MERGE = /repos\/\S+?\/pulls\/([^\s\/]+)\/merge(?=["'\s;|&)`]|$)/g
 const MERGE_PATH = /^(?:https:\/\/[^\/]+\/|\/)?repos\/\S+?\/pulls\/([^\s\/]+)\/merge$/
 // What may stand before a command's name: a variable set for it, or a shell keyword.
@@ -35,11 +31,8 @@ const JQ_TEXT = /(?:--jq|-q)[=\s]+'[^']*'/g
 const HTTP_ERROR = /\(HTTP \d{3}\)/
 // trust.mjs prints these keys under `issue` only for a goal's tracking Issue (#218, #220).
 const TRACKING = ['queue', 'queueWarnings', 'records', 'recordWarnings', 'summary']
-const DELETE = /(?:-X\s*|--method[=\s]+)DELETE\b/
-const METHOD = /(?:-X\s*|--method[=\s]+)[A-Za-z]/
 // An Issue's label added (POST .../labels with labels[]=name) or removed (DELETE .../labels/name).
-const LABELS = /repos\/[^\s/]+\/[^\s/]+\/issues\/(\d+)\/labels(?:\/([^\s"'/?]+))?(?=["'\s?]|$)/
-const LABEL_FIELD = /labels\[\]=["']?([^\s"']+)/
+const LABELS_PATH = /^(?:https:\/\/[^\/]+\/|\/)?repos\/[^\s/]+\/[^\s/]+\/issues\/(\d+)\/labels(?:\/([^\s/?]+))?(?:\?.*)?$/
 
 // The agents `verify` starts, and what their identifier lines name (#433).
 const VERIFIER = 'macro-loop:verifier'
@@ -165,7 +158,8 @@ function shellCommands(cmd) {
       const c = cmd[i]
       if (c === '\\') {
         i++
-        if (cmd[i] !== '\n') add(cmd[i] ?? '')
+        // Inside "..." a backslash stays unless it escapes one of these, as in "C:\x".
+        if (cmd[i] !== '\n') add((quoted && !/[$`"\\]/.test(cmd[i] ?? '') ? c : '') + (cmd[i] ?? ''))
       } else if (c === '"') {
         quoted = !quoted
         add('')
@@ -211,17 +205,36 @@ function shellCommands(cmd) {
   return found
 }
 
-// The PRs whose merge call the shell runs in `cmd`, as the paths name them.
-function mergesRun(cmd) {
-  const prs = shellCommands(cmd).flatMap((words) => {
-    const [gh, api, ...args] = words.slice(words.findIndex((w) => !BEFORE_NAME.test(w)))
-    if (!/^(?:.*\/)?gh$/.test(gh) || api !== 'api') return []
-    const puts = args.some((w, i) => /^(?:-X|--method=)PUT$/.test(w) || (/^(?:-X|--method)$/.test(w) && args[i + 1] === 'PUT'))
-    const path = args.map((w) => w.match(MERGE_PATH)).find(Boolean)
-    return puts && path ? [path[1]] : []
+// The same commands, each from its name on.
+const commandsRun = (cmd) => shellCommands(cmd).map((words) => words.slice(words.findIndex((w) => !BEFORE_NAME.test(w))))
+
+// The arguments of each run of macro-loop's script `name`, by node or by itself (#436).
+function scriptRuns(commands, name) {
+  return commands.flatMap(([first, ...rest]) => {
+    const words = NODE.test(first) ? rest.slice(rest.findIndex((w) => !w.startsWith('-'))) : [first, ...rest]
+    return words[0]?.split(/[\/\\]/).pop() === name ? [words.slice(1)] : []
   })
-  return [...new Set(prs)]
 }
+
+// The values an option has in `args`, as `--name value` or `--name=value`; `-Xvalue` for a short one.
+function optionValues(args, ...names) {
+  return args.flatMap((w, i) => {
+    if (names.includes(w)) return i + 1 < args.length ? [args[i + 1]] : []
+    const name = names.find((n) => w.startsWith(n.startsWith('--') ? `${n}=` : n))
+    return name ? [w.slice(name.length + (name.startsWith('--') ? 1 : 0))] : []
+  })
+}
+
+const numberOption = (args, ...names) => num(Number(optionValues(args, ...names).find((v) => /^\d+$/.test(v))))
+
+// Each `gh api` call the shell runs: its arguments, its method (undefined when not given) and its fields.
+function apiCalls(commands) {
+  return commands.flatMap(([gh, api, ...args]) => (GH.test(gh) && api === 'api'
+    ? [{ args, method: optionValues(args, '-X', '--method').at(-1), fields: optionValues(args, '-f', '-F', '--raw-field', '--field') }]
+    : []))
+}
+
+const pathMatch = (call, path) => call.args.map((w) => w.match(path)).find(Boolean)
 
 const num = (v) => (Number.isInteger(v) && v > 0 ? v : null)
 
@@ -231,16 +244,16 @@ export function bashEvents(command, r, at) {
   const cmd = String(command ?? '')
   const out = typeof r.result?.stdout === 'string' ? r.result.stdout : (r.text ?? '')
   const evs = []
-  const stage = cmd.match(STAGE)
-  if (stage) {
-    const issue = Number(stage[1])
+  const commands = commandsRun(cmd)
+  const calls = apiCalls(commands)
+  const checked = scriptRuns(commands, 'stage.mjs').map((args) => numberOption(args, '--issue')).find(Boolean)
+  if (checked) {
     const o = r.isError ? null : lastJson(out, (x) => typeof x.stage === 'string')
     evs.push(o
-      ? { type: 'stage', issue, ok: true, stage: o.stage, why: String(o.why ?? ''), at }
-      : { type: 'stage', issue, ok: false, at })
+      ? { type: 'stage', issue: checked, ok: true, stage: o.stage, why: String(o.why ?? ''), at }
+      : { type: 'stage', issue: checked, ok: false, at })
   }
-  const trust = !r.isError && cmd.match(TRUST)
-  if (trust) {
+  if (!r.isError && scriptRuns(commands, 'trust.mjs').some((args) => numberOption(args, '--pr', '--issue'))) {
     const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x)
     const o = lastJson(out, (x) => (isObj(x.pr) && num(x.pr.number) !== null) || (isObj(x.issue) && num(x.issue.number) !== null))
     const conf = lastJson(out, (x) => isObj(x.config))?.config
@@ -258,21 +271,23 @@ export function bashEvents(command, r, at) {
     }
   }
   // The report ends the run whether or not it printed.
-  if (REPORT.test(cmd)) evs.push({ type: 'report', at })
-  else if (!r.isError && EXECUTE.test(cmd)) {
+  const runs = scriptRuns(commands, 'execute.mjs')
+  if (runs.some((args) => args.some((w) => /^--report(?:=|$)/.test(w)))) evs.push({ type: 'report', at })
+  else if (!r.isError && runs.length) {
     const o = lastJson(out, (x) => Array.isArray(x.run))
     if (o) evs.push({ type: 'execute', run: o.run, at })
   }
-  if (!r.isError && GH_API.test(cmd) && POST.test(cmd) && PULLS.test(cmd)) {
+  const creates = r.isError ? [] : calls.filter((c) => c.method === 'POST' && pathMatch(c, PULLS_PATH))
+  if (creates.length) {
     const text = String(out).trim()
     const m = text.match(PR_URL)
     const pr = m ? Number(m[1]) : /^\d+$/.test(text) ? Number(text) : null
     // A command with several heads does not say which one the number is for.
-    const heads = [...cmd.matchAll(HEAD)]
+    const heads = creates.flatMap((c) => c.fields.map((f) => f.match(HEAD)).filter(Boolean))
     const issue = heads.length === 1 ? num(Number(/^(\d+)-/.exec(heads[0][1])?.[1])) : null
     if (num(pr) !== null) evs.push({ type: 'pr', pr, issue, at })
   }
-  const merges = r.isError ? [] : mergesRun(cmd)
+  const merges = r.isError ? [] : [...new Set(calls.flatMap((c) => (c.method === 'PUT' && pathMatch(c, MERGE_PATH)?.[1]) || []))]
   if (merges.length && !HTTP_ERROR.test(`${out}\n${r.result?.stderr ?? ''}`)) {
     const named = new Set([...cmd.matchAll(MERGE)].map((m) => m[1]))
     // With the exit code hidden, the message proves a merge only when there is one to mean.
@@ -280,12 +295,12 @@ export function bashEvents(command, r, at) {
       for (const pr of merges.map(Number)) if (num(pr) !== null) evs.push({ type: 'merged', pr, at })
     }
   }
-  const label = !r.isError && GH_API.test(cmd) && cmd.match(LABELS)
-  if (label) {
-    const issue = Number(label[1])
+  const labelCall = !r.isError && calls.find((c) => pathMatch(c, LABELS_PATH))
+  if (labelCall) {
+    const [, issue, label] = pathMatch(labelCall, LABELS_PATH)
     const name = (s) => { try { return decodeURIComponent(s) } catch { return s } }
-    if (label[2] && DELETE.test(cmd) && name(label[2]) === needsDecision) evs.push({ type: 'held', issue, held: false, at })
-    else if (!label[2] && (POST.test(cmd) || !METHOD.test(cmd)) && cmd.match(LABEL_FIELD)?.[1] === needsDecision) evs.push({ type: 'held', issue, held: true, at })
+    if (label && labelCall.method === 'DELETE' && name(label) === needsDecision) evs.push({ type: 'held', issue: Number(issue), held: false, at })
+    else if (!label && (labelCall.method ?? 'POST') === 'POST' && labelCall.fields.includes(`labels[]=${needsDecision}`)) evs.push({ type: 'held', issue: Number(issue), held: true, at })
   }
   return evs
 }
