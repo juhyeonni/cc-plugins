@@ -41,6 +41,12 @@ const METHOD = /(?:-X\s*|--method[=\s]+)[A-Za-z]/
 const LABELS = /repos\/[^\s/]+\/[^\s/]+\/issues\/(\d+)\/labels(?:\/([^\s"'/?]+))?(?=["'\s?]|$)/
 const LABEL_FIELD = /labels\[\]=["']?([^\s"']+)/
 
+// The agents `verify` starts, and what their identifier lines name (#433).
+const VERIFIER = 'macro-loop:verifier'
+const REVIEWER = 'macro-loop:security-reviewer'
+const ISSUE_LINE = /^Issue: #(\d+)\s*$/m
+const HEAD_LINE = /^Head: ([0-9a-f]{7,40})\s*$/m
+
 // Lost on a hot reload, and so is the timer, until the next event restarts it (D10).
 let state = initial()
 // The needs-decision label's name, from the last trust.mjs output's config (#240).
@@ -247,7 +253,7 @@ export function bashEvents(command, r, at) {
         type: 'trust', pr: num(pr?.number), round: pr?.round ?? null, issue: num(issue?.number) ?? num(pr?.closes),
         // undefined: the output named no Issue, so the spec seen before stays.
         spec: issue ? issue.spec ?? null : undefined,
-        verdict: pr?.lastVerdict ?? null, tracking: TRACKING.some((k) => Object.hasOwn(issue ?? {}, k)), at,
+        head: pr?.head ?? null, verdict: pr?.lastVerdict ?? null, tracking: TRACKING.some((k) => Object.hasOwn(issue ?? {}, k)), at,
       })
     }
   }
@@ -284,6 +290,21 @@ export function bashEvents(command, r, at) {
   return evs
 }
 
+// The band event of an Agent call that left a verifier or a security reviewer running in the
+// background, or null. One that ran in the foreground has ended by the time its call answers.
+// The engine's `agent.spawn` and `agent.report` would say the same, but an event name a build
+// does not know keeps the whole module from loading there (#433 D1, D8).
+export function agentEvent(e, r, at) {
+  const id = r.result?.status === 'async_launched' ? r.result.agentId : null
+  if (!id) return null
+  const prompt = String(e.prompt ?? '')
+  const issue = num(Number(ISSUE_LINE.exec(prompt)?.[1]))
+  const head = HEAD_LINE.exec(prompt)?.[1]
+  if (e.subagent_type === VERIFIER && issue) return { type: 'agentStart', id, kind: 'verify', issue, at }
+  if (e.subagent_type === REVIEWER && head) return { type: 'agentStart', id, kind: 'review', head, at }
+  return null
+}
+
 /** @type {import('claude-code').Register} */
 export const register = (on) => {
   registerGoal(on)
@@ -308,20 +329,25 @@ export const register = (on) => {
         for (const ev of bashEvents(e.command, r2, at)) await feed($, ev)
         if (!r2.isError) showModeFrom($, e.command, r2.result?.stdout ?? r2.text)
       }
+      const started = e.tool === 'Agent' && agentEvent(e, r2, at)
+      if (started) await feed($, started)
     } catch {}
     return r
   }).catch(($, e, next) => next(e))
 
   on('turn.start', async ($, e, next) => {
     try {
-      await feed($, { type: 'turnStart', at: await $.clock.now() })
+      const at = await $.clock.now()
+      // Only an agent the band follows changes it.
+      await feed($, e.agentId ? { type: 'agentTurn', id: e.agentId, at } : { type: 'turnStart', at })
     } catch {}
     return next(e)
   })
 
   on('turn.complete', async ($, e, next) => {
     try {
-      if (!e.agentId) await feed($, { type: 'turnEnd', at: await $.clock.now() })
+      const at = await $.clock.now()
+      await feed($, e.agentId ? { type: 'agentEnd', id: e.agentId, at } : { type: 'turnEnd', at })
     } catch {}
     return next(e)
   })

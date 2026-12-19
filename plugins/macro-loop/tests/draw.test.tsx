@@ -22,7 +22,7 @@ const BAND = {
 const stageOut = (stage: string, why = '') => JSON.stringify({ stage, why, gate: true }) + '\n'
 const TRUST_OUT = JSON.stringify({
   configFile: null, config: {}, trusted: ['o'],
-  pr: { number: 109, closes: 12, lastVerdict: 777, lastVerdictResult: 'PASS', lastVerdictSha: null, round: 2 },
+  pr: { number: 109, closes: 12, head: 'a1b2c3d4', lastVerdict: 777, lastVerdictResult: 'PASS', lastVerdictSha: null, round: 2 },
   issue: { number: 12, spec: 555 },
 }) + '\n'
 const EXECUTE_OUT = JSON.stringify({
@@ -67,6 +67,12 @@ async function setup($: any, on: any, remote = '', runs: unknown[] = [], stages:
       interrupted: false,
     },
   }))
+  on('tool.call', { tool: 'Agent' }, (_$: any, e: any) => ({
+    result: { status: 'async_launched', agentId: e.description, description: e.description, prompt: e.prompt, outputFile: '/tmp/a' },
+  }))
+  on('agent.spawn', () => ({ model: 'm', agentId: 'w1' }))
+  on('turn.start', (_$: any, e: any) => ({ turnId: e.turnId }))
+  on('turn.complete', (_$: any, e: any) => ({ text: e.answer }))
   await $.session.start(SESSION)
   return clock
 }
@@ -91,7 +97,7 @@ test('the band follows goal on every surface that draws it', async ($, on) => {
     expect(await cell(ui, 'r0-number')).toBe('#12')
     expect(await cell(ui, 'r0-track')).toBe('●●●●●◐')
     expect(await cell(ui, 'r0-stage')).toBe('merge')
-    expect(await cell(ui, 'r0-action')).toBe('merge the PR')
+    expect(await cell(ui, 'r0-action')).toBe('needs your merge')
     await ui.unmount()
 
     const working = await mount($, surface, true)
@@ -112,9 +118,9 @@ test('each Issue of the session gets its own row, the current one first', async 
   const ui = await mount($, 'terminal')
   expect(await cell(ui, 'r0-number')).toBe('#101')
   expect(await cell(ui, 'r0-symbol')).toBe('◇')
-  expect(await cell(ui, 'r0-action')).toBe('(requester)')
+  expect(await cell(ui, 'r0-action')).toBe('waits for the requester')
   expect(await cell(ui, 'r1-number')).toBe('#12')
-  expect(await cell(ui, 'r1-action')).toBe('merge the PR')
+  expect(await cell(ui, 'r1-action')).toBe('needs your merge')
   await ui.unmount()
 })
 
@@ -143,7 +149,7 @@ test('a drawn band links the Issue and each document seen, on the remote read on
   await $.tool.call({ tool: 'Bash', command: 'node "/x/macro-loop/scripts/stage.mjs" --issue 12' })
 
   const ui = await mount($, 'terminal')
-  expect(await cell(ui, 'r0-action')).toBe('merge the PR')
+  expect(await cell(ui, 'r0-action')).toBe('needs your merge')
   const links = await ui.findAll({ type: 'Link' })
   expect(links.map((l: any) => l.props.href)).toEqual([
     'https://github.com/o/r/issues/12',
@@ -176,8 +182,8 @@ test('a needs-decision label written under a goal shows its child held until its
   expect(await cell(ui, 'r1-symbol')).toBe('◆')
   expect(await cell(ui, 'r1-track')).toBe('●◐○○○○')
   expect(await cell(ui, 'r1-stage')).toBe('held')
-  expect(await cell(ui, 'r1-action')).toBe('answer queue')
-  expect(await cell(ui, 'r0-action')).toBe('answer queue')
+  expect(await cell(ui, 'r1-action')).toBe('needs your answers')
+  expect(await cell(ui, 'r0-action')).toBe('needs your answers')
   await ui.unmount()
 
   stages[27] = stageOut('implement')
@@ -236,4 +242,51 @@ test('#409 AC11: goal with an ordinary Issue draws its row and no goal row', asy
   expect(await cell(ui, 'r0-number')).toBe('#12')
   expect(await ui.find({ key: 'r1' })).toBeUndefined()
   await ui.unmount()
+})
+
+const VERIFIER = { tool: 'Agent', subagent_type: 'macro-loop:verifier', prompt: 'Axis: spec\nIssue: #12\nHead: a1b2c3d4' }
+const REVIEWER = { tool: 'Agent', subagent_type: 'macro-loop:security-reviewer', prompt: 'Axis: security\nBase: origin/main\nHead: a1b2c3d4' }
+const ended = ($: any, agentId?: string, reason = 'answer') =>
+  $.turn.complete({ answer: '', durationMs: 1, isAborted: reason === 'aborted', turnId: `t-${agentId}`, reason, ...(agentId ? { agentId } : {}) })
+const first = async ($: any) => {
+  const ui = await mount($, 'terminal')
+  const out = [await cell(ui, 'r0-symbol'), await cell(ui, 'r0-stage'), await cell(ui, 'r0-action')]
+  await ui.unmount()
+  return out
+}
+
+test('#433 AC1, AC2, AC4: a row follows its verifiers, then the security review', async ($, on) => {
+  await setup($, on)
+  await $.skill.prompt({ skill: 'macro-loop:verify', text: '' })
+  await $.tool.call({ tool: 'Bash', command: 'node "/x/macro-loop/scripts/trust.mjs" --pr 109' })
+  for (const id of ['v1', 'v2', 'v3']) await $.tool.call({ ...VERIFIER, description: id })
+  await ended($)
+  expect(await first($)).toEqual(['▶', 'verify', undefined])
+
+  await ended($, 'v1')
+  await ended($, 'v2', 'error')
+  expect(await first($)).toEqual(['▶', 'verify', undefined])
+  await ended($, 'v3', 'aborted')
+  expect(await first($)).toEqual(['◆', 'verify', 'needs your answer above'])
+
+  await $.tool.call({ tool: 'Bash', command: 'node "/x/macro-loop/scripts/stage.mjs" --issue 12' })
+  await $.tool.call({ ...REVIEWER, description: 's1' })
+  await ended($)
+  expect(await first($)).toEqual(['◆', 'merge', 'needs your merge · review running'])
+  await ended($, 's1')
+  expect(await first($)).toEqual(['◆', 'merge', 'needs your merge'])
+  await $.turn.start({ text: '', turnId: 't', agentId: 's1' })
+  expect(await first($)).toEqual(['◆', 'merge', 'needs your merge · review running'])
+})
+
+test('#433 AC7: an agent a workflow or another agent starts changes no row', async ($, on) => {
+  await setup($, on)
+  await $.skill.prompt({ skill: 'macro-loop:verify', text: '' })
+  await $.tool.call({ tool: 'Bash', command: 'node "/x/macro-loop/scripts/trust.mjs" --pr 109' })
+  await ended($)
+  const before = await first($)
+  await $.agent.spawn({ subagentType: VERIFIER.subagent_type, prompt: VERIFIER.prompt, description: 'w1' })
+  await $.turn.start({ text: VERIFIER.prompt, turnId: 't', agentId: 'w1' })
+  await $.tool.call({ ...VERIFIER, description: 'n1', agentId: 'w1' })
+  expect(await first($)).toEqual(before)
 })
