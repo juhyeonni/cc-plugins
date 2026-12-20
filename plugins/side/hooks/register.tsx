@@ -46,7 +46,7 @@ const buildPrompt = (thread: Thread, question: string) => {
     .join('\n\n')
 
   return [
-    'This is a side question about the session above. It never joins the main conversation.',
+    'This is a side question about the session above. It is kept out of the main conversation.',
     'You have no tools. Answer directly and briefly, in the language of the question.',
     history && `Earlier exchanges in this side conversation:\n\n${history}`,
     `Question:\n${question}`,
@@ -101,7 +101,7 @@ const isSent = (thread: Thread, exchange: Exchange) =>
   thread.sent?.exchangeId === exchange.id && thread.sent.error === undefined
 
 const quote = ({ question, answer }: Exchange) =>
-  ['From a side conversation:', ...`Q: ${question}\nA: ${answer}`.split('\n').map(line => `> ${line}`.trimEnd()), '', ''].join('\n')
+  ['From a side conversation:', ...`Q: ${question}\nA:\n\n${answer}`.split('\n').map(line => `> ${line}`.trimEnd()), '', ''].join('\n')
 
 const REFUSALS = {
   no_composer: 'this session has no prompt box',
@@ -130,6 +130,7 @@ const sendToMain = async ($: EngineInterface) => {
 
   const error = await fillPrompt($, quote(exchange))
   await update($, box, s => editThread(s, thread.id, t => ({ ...t, sent: { exchangeId: exchange.id, error } })))
+  await toEnd($)
 }
 
 const title = (thread: Thread) => {
@@ -177,8 +178,43 @@ export const register: Register = on => {
     const sendable = lastAnswered(thread)
     const sendError = thread.sent?.exchangeId === sendable?.id ? thread.sent?.error : undefined
 
+    // The focus ring goes by position, so a button drawn ahead of the input would take the focus from it.
     return (
-      <Box flexDirection="column">
+      <Box flexDirection="column-reverse">
+        <Input
+          key={`ask-${thread.id}`}
+          placeholder="Ask a side question"
+          submitLabel="send"
+          autoFocus
+          value={thread.draft}
+          onInput={value => void update($, box, s => editThread(s, thread.id, t => ({ ...t, draft: value })))}
+          onSubmit={value => void ask($, thread.id, value)}
+        />
+        <Box flexDirection="column" overflowY="scroll">
+          {thread.exchanges.length === 0 && (
+            <Text dimColor>Ask about this session. It joins the main conversation only when you send it.</Text>
+          )}
+          {thread.exchanges.map(x => (
+            <Box key={`x-${x.id}`} flexDirection="column" marginTop={1}>
+              <Text color="claude" bold>
+                ❯ {x.question}
+              </Text>
+              {x.answer === undefined ? <Text dimColor>Thinking…</Text> : <Markdown text={fitTables(x.answer, e.props.bodyColumns)} />}
+              {x.id === sendable?.id && (
+                <Box flexDirection="column">
+                  {sendError !== undefined && <Text color="error">{`Not sent: ${sendError}.`}</Text>}
+                  {isSent(thread, x) ? (
+                    <Text dimColor>Added to the main prompt.</Text>
+                  ) : (
+                    <Button key="send" plain onPress={() => sendToMain($)}>
+                      {`send to main (${SEND_KEY})`}
+                    </Button>
+                  )}
+                </Box>
+              )}
+            </Box>
+          ))}
+        </Box>
         <Box flexDirection="row" columnGap={3}>
           <Box flexDirection="row" flexWrap="wrap" columnGap={3} flexGrow={1} flexShrink={1}>
             {side.threads.map((t, i) =>
@@ -214,37 +250,6 @@ export const register: Register = on => {
             clear
           </Button>
         </Box>
-        <Box flexDirection="column" overflowY="scroll">
-          {thread.exchanges.length === 0 && (
-            <Text dimColor>Ask about this session. It joins the main conversation only when you send it.</Text>
-          )}
-          {thread.exchanges.map(x => (
-            <Box key={`x-${x.id}`} flexDirection="column" marginTop={1}>
-              <Text color="claude" bold>
-                ❯ {x.question}
-              </Text>
-              {x.answer === undefined ? <Text dimColor>Thinking…</Text> : <Markdown text={fitTables(x.answer, e.props.bodyColumns)} />}
-              {x.id === sendable?.id && isSent(thread, x) && (
-                <Text dimColor>Added to the main prompt. Press Esc to go there.</Text>
-              )}
-              {x.id === sendable?.id && sendError !== undefined && <Text color="error">{`Not sent: ${sendError}.`}</Text>}
-              {x.id === sendable?.id && !isSent(thread, x) && (
-                <Button key="send" plain onPress={() => sendToMain($)}>
-                  {`send to main (${SEND_KEY})`}
-                </Button>
-              )}
-            </Box>
-          ))}
-        </Box>
-        <Input
-          key={`ask-${thread.id}`}
-          placeholder="Ask a side question"
-          submitLabel="send"
-          autoFocus
-          value={thread.draft}
-          onInput={value => void update($, box, s => editThread(s, thread.id, t => ({ ...t, draft: value })))}
-          onSubmit={value => void ask($, thread.id, value)}
-        />
       </Box>
     )
   })

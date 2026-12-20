@@ -47,7 +47,7 @@ Open the pane with `/side`, or ask right away with `/side <question>`.
 
 New thread (`+`), delete thread (`×`) and delete all (`clear`, without asking) are buttons in the pane. Closing the pane keeps your threads until the session ends.
 
-Sending adds the thread's last question and answer, quoted, after whatever you have typed in the main prompt. Nothing is submitted until you press `Enter` there.
+Sending adds the thread's last question and answer, quoted, after whatever you have typed in the main prompt, and moves the cursor there. Nothing is submitted until you press `Enter` there.
 
 ## How it works
 

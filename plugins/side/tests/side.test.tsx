@@ -133,7 +133,7 @@ test('send puts the last exchange in the main prompt, quoted, and submits nothin
   await ask('second', () => reply('line one\n\nline two'))
   await ui.press({ key: 'send' })
 
-  expect(main.draft).toBe('From a side conversation:\n> Q: second\n> A: line one\n>\n> line two\n\n')
+  expect(main.draft).toBe('From a side conversation:\n> Q: second\n> A:\n>\n> line one\n>\n> line two\n\n')
   expect(main.submitted).toBe(0)
   await ui.unmount()
 })
@@ -148,7 +148,7 @@ test('send skips a pending question and a failed one', async ($, on) => {
   await settle()
   expect(await ui.find({ type: 'Text', text: /Thinking/ })).toBeDefined()
   await ui.press({ key: 'send' })
-  expect(main.draft).toBe('From a side conversation:\n> Q: kept\n> A: real answer\n\n')
+  expect(main.draft).toBe('From a side conversation:\n> Q: kept\n> A:\n>\n> real answer\n\n')
 
   finish(reply('late'))
   await pending
@@ -160,7 +160,7 @@ test('send keeps the draft in the main prompt and starts on a new line', async (
   await ask('q', () => reply('a'))
   await ui.press({ key: 'send' })
 
-  expect(main.draft).toBe('half a thought\nFrom a side conversation:\n> Q: q\n> A: a\n\n')
+  expect(main.draft).toBe('half a thought\nFrom a side conversation:\n> Q: q\n> A:\n>\n> a\n\n')
   await ui.unmount()
 })
 
@@ -171,7 +171,7 @@ test('send passes a wide table as the original Markdown', async ($, on) => {
   expect(await ui.find({ type: 'Markdown', text: /- item/ })).toBeDefined()
   await ui.press({ key: 'send' })
 
-  expect(main.draft).toContain(`> A: | a | b |\n> |---|---|\n> ${row}\n`)
+  expect(main.draft).toContain(`\n>\n> | a | b |\n> |---|---|\n> ${row}\n`)
   await ui.unmount()
 })
 
@@ -186,7 +186,16 @@ test('the send button is drawn under the last real answer only', async ($, on) =
   expect(await ui.findAll({ key: 'send' })).toHaveLength(1)
   const drawn = JSON.stringify(await ui.drawn())
   expect(drawn.indexOf('send to main (ctrl+x s)')).toBeGreaterThan(drawn.indexOf('answer two'))
-  expect(drawn.indexOf('send to main (ctrl+x s)')).toBeLessThan(drawn.indexOf('Ask a side question'))
+  await ui.unmount()
+})
+
+// The focus ring goes by position: a button that appears ahead of the input takes the focus from it.
+test('the input stays the first element in the focus order when the button appears', async ($, on) => {
+  const { ui, ask } = await setup($, on)
+  await ask('q', () => reply('a'))
+  const drawn = JSON.stringify(await ui.drawn())
+  expect(await ui.find({ key: 'send' })).toBeDefined()
+  expect(drawn.indexOf('Ask a side question')).toBeLessThan(drawn.indexOf('send to main (ctrl+x s)'))
   await ui.unmount()
 })
 
@@ -195,7 +204,7 @@ test('after a send a message replaces the button until the next answer', async (
   await ask('one', () => reply('answer one'))
   await ui.press({ key: 'send' })
   expect(await ui.find({ key: 'send' })).toBeUndefined()
-  expect(await ui.find({ type: 'Text', text: 'Added to the main prompt. Press Esc to go there.' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'Added to the main prompt.' })).toBeDefined()
   expect(await ui.find({ type: 'Markdown', text: /answer one/ })).toBeDefined()
 
   let prompt = ''
@@ -220,13 +229,13 @@ test('a refused send says why and keeps the button', async ($, on) => {
 
   main.isRefusing = false
   await ui.press({ key: 'send' })
-  expect(main.draft).toContain('> A: a')
+  expect(main.draft).toContain('> A:\n>\n> a')
   expect(await ui.find({ type: 'Text', text: /Not sent/ })).toBeUndefined()
   await ui.unmount()
 })
 
 // The test engine cannot raise ui.key, so this runs the registered hook against a stand-in engine.
-test('the chord sends from the pane and never reaches the input', async () => {
+test('the chord sends from the pane, shows the result, and never reaches the input', async () => {
   const hooks: unknown[][] = []
   register(((...args: unknown[]) => hooks.push(args)) as never, {} as never)
   const [, matcher, hook] = hooks.find(([event]) => event === 'ui.key') as [string, unknown, Function]
@@ -239,6 +248,7 @@ test('the chord sends from the pane and never reaches the input', async () => {
   }
   let version = 1
   let draft = ''
+  const scrolls: unknown[] = []
   const engine = {
     state: {
       get: async () => ({ value: { shape: 'box-1', value: side }, version }),
@@ -256,6 +266,7 @@ test('the chord sends from the pane and never reaches the input', async () => {
         return { isFilled: true, text: draft, cursor: 0 }
       },
     },
+    ui: { scroll: async (e: unknown) => scrolls.push(e) },
   }
   let passedOn = false
   const result = hook(engine, matcher, () => (passedOn = true))
@@ -263,6 +274,7 @@ test('the chord sends from the pane and never reaches the input', async () => {
 
   expect(result).toEqual({})
   expect(passedOn).toBe(false)
-  expect(draft).toBe('From a side conversation:\n> Q: q\n> A: a\n\n')
+  expect(draft).toBe('From a side conversation:\n> Q: q\n> A:\n>\n> a\n\n')
   expect(side.threads[0]).toMatchObject({ draft: 'typing', sent: { exchangeId: 1 } })
+  expect(scrolls).toEqual([{ to: 'end', in: 'side' }])
 })
