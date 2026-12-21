@@ -9,7 +9,7 @@ What to do, for someone who has to approve it. Bold sections are required; leave
 | **Proposal** (the first screen, no heading) | What do I approve? | `decision` with time, cost and what is accepted |
 | **Problem** | Why now? | one concrete case of what goes wrong today |
 | **Goals and limits** | What counts as done, what is left out, how much effort? | a table: goals with how they are checked, non-goals, effort |
-| **Solution** | What will it look like? | an SVG diagram and the few choices that matter |
+| **Solution** | What will it look like? | a `flow`, a `sequence` or an SVG diagram, and the few choices that matter |
 | **Alternatives** | Why not another way? | `compare`, one row per goal or limit, with the recommended column |
 | **Risks and undoing it** | What if it goes wrong? | a table: risk, first sign, response. Then how to go back |
 | Open questions | What is undecided, and who decides? | a numbered list |

@@ -7,7 +7,7 @@ A judgement of code or a document. Bold sections are required; leave the others 
 | Section | Answers | Form |
 |---|---|---|
 | **Verdict** (the first screen, no heading) | Can it go ahead, and on what condition? | `decision` labelled "Verdict", then `figures` with the count per group |
-| **Checked and not checked** | What does this cover? | one or two lines |
+| **Checked and not checked** | What does this cover? | one or two lines, or `checks` when there are criteria |
 | **Must fix** (when there is any) | What has to change first? | one `###` per finding, with a `diff` |
 | Should fix | What would be better? | a table: problem, place, suggestion |
 | Questions | What could not be confirmed? | a numbered list; a doubt is a question, not a finding |

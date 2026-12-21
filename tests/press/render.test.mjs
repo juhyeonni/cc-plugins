@@ -77,6 +77,38 @@ Pool size divided by *hold* time.
 - 14:16 | Found
 :::
 
+:::line[Trend]{series="Card | Bank" highlight="b"}
+- a | 210 | 180
+- b | 840 | 190
+- c | 1,230 | 185
+:::
+
+:::flow[Steps]{highlight="API"}
+- Client | web | order
+- API
+:::
+
+:::sequence[Calls]{highlight="BEGIN"}
+- API | DB | BEGIN
+- DB | API | ok
+- DB | DB | flush
+:::
+
+:::tree[Files]{highlight="b"}
+- a
+  - b | note
+:::
+
+:::checks[Criteria]
+- pass | One
+- fail | Two | why
+- unknown | Three
+:::
+
+:::callout[Wait]
+Not *yet*.
+:::
+
 [^pool]: Connections kept open for reuse.`
 
 test('the plugin folder alone renders one file that only calls Google Fonts', () => {
@@ -89,7 +121,7 @@ test('the plugin folder alone renders one file that only calls Google Fonts', ()
 
 test('every component renders and leaves no source syntax behind', () => {
   const html = page(everything)
-  for (const name of ['decision', 'figures', 'bars', 'compare', 'timeline', 'diff', 'note', 'est']) {
+  for (const name of ['decision', 'figures', 'bars', 'compare', 'timeline', 'line', 'flow', 'sequence', 'tree', 'checks', 'callout', 'diff', 'note', 'est']) {
     assert.match(main(html), new RegExp(`class="${name}[" ]`), name)
   }
   assert.match(html, /<figure>[\s\S]*<details>[\s\S]*<\/details>[\s\S]*<\/figure>/)
@@ -119,6 +151,18 @@ test('bad syntax fails with its line number and writes nothing', () => {
     'time out of order': [':::timeline[A]\n- 14:06 | b\n- 14:02 | a\n:::', 8, /order/],
     'time that does not exist': [':::timeline[A]\n- 14:06 | b\n- 25:00 | a\n:::', 8, /25:00/],
     'date that does not exist': [':::timeline[A]\n- 2026-02-01 | b\n- 2026-02-31 | a\n:::', 8, /2026-02-31/],
+    'line without a number': [':::line[A]\n- a | 1\n- b | x\n:::', 8, /numbers/],
+    'line with an uneven row': [':::line[A]{series="p | q"}\n- a | 1 | 2\n- b | 1\n:::', 8, /1 values/],
+    'line without series names': [':::line[A]\n- a | 1 | 2\n- b | 1 | 2\n:::', 6, /series/],
+    'line with one point': [':::line[A]\n- a | 1\n:::', 6, /2 points/],
+    'line out of order': [':::line[A]\n- 2026-01-02 | 1\n- 2026-01-01 | 2\n:::', 8, /order/],
+    'flow that leads nowhere': [':::flow[A]\n- a\n- b | c | d\n:::', 8, /nowhere/],
+    'sequence with one participant': [':::sequence[A]\n- a | a | x\n:::', 6, /participants/],
+    'sequence without a message': [':::sequence[A]\n- a | b | \n:::', 7, /message/],
+    'tree that skips a level': [':::tree[A]\n- a\n    - b\n:::', 8, /level/],
+    'tree with an odd indent': [':::tree[A]\n- a\n - b\n:::', 8, /two spaces/],
+    'check of an unknown state': [':::checks[A]\n- ok | a\n:::', 7, /pass, fail, unknown/],
+    'empty callout': [':::callout[A]\n:::', 6, /no text/],
     'section heading in a block': [':::details[A]\nx\n\n## B\n:::', 9, /##/],
     'unclosed svg': ['ok\n\n<svg>\n<text>', 8, /svg/],
     'unclosed estimate': ['About :estimate[24 a second.', 6, /estimate/],
@@ -232,7 +276,7 @@ test('reference links work across blocks', () => {
 test('every example in the format guide renders', () => {
   const guide = readFileSync(join(plugin, 'skills/press/references/format.md'), 'utf8')
   const examples = [...guide.matchAll(/^(`{3,4})markdown\n([\s\S]*?)^\1$/gm)].map((m) => m[2]).filter((example) => example.startsWith(':::'))
-  assert.equal(examples.length, 7)
+  assert.equal(examples.length, 13)
   for (const example of examples) assert.doesNotMatch(text(page(example)), /:::/)
 })
 
@@ -293,4 +337,27 @@ test('no heading shares its id with anything else on the page', () => {
   const links = [...html.match(/<nav[\s\S]*?<\/nav>/)[0].matchAll(/href="#([^"]+)">(.*?)</g)]
   assert.equal(links.length, 7)
   for (const [, id, label] of links) assert.ok(html.includes(`<h2 id="${id}">${label}<`), `${id} ${label}`)
+})
+
+const xsOf = (html) => [...html.match(/<polyline points="([^"]+)"/)[1].matchAll(/([\d.]+),([\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])])
+
+test('a line spaces times by the time between them, and other values evenly', () => {
+  const dated = xsOf(page(':::line[A]\n- 2026-01-01 | 0\n- 2026-01-02 | 5\n- 2026-01-11 | 10\n:::'))
+  assert.deepEqual(dated, [[0, 200], [10, 100], [100, 0]])
+  assert.deepEqual(xsOf(page(':::line[A]\n- Q1 | 0\n- Q2 | 5\n- Q3 | 10\n:::')).map((p) => p[0]), [0, 50, 100])
+})
+
+test('a line keeps every value inside the plot, on round ticks', () => {
+  for (const values of [[0, 0], [5, 5], [-3, 4], [-8, -2], [0.001, 0.0032], [99.91, 99.97], [1234567, 2]]) {
+    const html = page(`:::line[A]\n${values.map((v, i) => `- p${i} | ${v}`).join('\n')}\n:::`)
+    for (const [, y] of xsOf(html)) assert.ok(y >= 0 && y <= 200, `${values}: ${y}`)
+    const ticks = [...html.match(/class="ticks">(.*?)<\/div>/)[1].matchAll(/>([^<]+)</g)].map((m) => m[1])
+    assert.ok(ticks.length >= 2 && ticks.length <= 7 && ticks.every((t) => t.length <= 9), `${values}: ${ticks}`)
+  }
+})
+
+test('check states are written in the language of the page', () => {
+  const body = ':::checks[A]\n- pass | a\n- fail | b\n- unknown | c\n:::'
+  assert.match(text(page(body, 'ko')), /통과[\s\S]*실패[\s\S]*확인 못 함/)
+  assert.match(text(page(body, 'ja')), /合格[\s\S]*不合格[\s\S]*未確認/)
 })

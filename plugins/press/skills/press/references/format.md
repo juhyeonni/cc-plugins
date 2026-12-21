@@ -61,7 +61,70 @@ Timeline: time | what happened | detail. Times are `14:02`, `2026-01-31` or `202
 :::
 ```
 
-A titled frame for anything else: a diagram, a table, a code diff, an image.
+A trend: x | value. For up to three lines, name them in `series` and give one value each; put the one the title is about first. Times written as in `timeline` are spaced by real time, other x values evenly. `highlight` is a row's x and shows the first line's value there. The last values are always shown.
+
+```markdown
+:::line[Response time jumped with v2.31]{note="p95, ms" series="Card | Bank" highlight="12-08"}
+- 12-06 | 210 | 180
+- 12-07 | 205 | 190
+- 12-08 | 840 | 200
+- 12-09 | 230 | 185
+:::
+```
+
+Steps in one line, no branches: step | detail | what goes to the next step. The last two are optional. Up to four stand side by side, more go downwards.
+
+```markdown
+:::flow[Orders stop before the database]{highlight="Pool"}
+- Client | Web and app | order
+- API | v2.31 | waits
+- Pool | 20 connections
+- Database
+:::
+```
+
+Who calls whom, in order: from | to | message. Two to five participants, in the order they first appear. The same name twice is a step of its own. `highlight` is a message.
+
+```markdown
+:::sequence[The connection is held during the call]{highlight="charge, 840 ms"}
+- API | Database | BEGIN
+- API | Provider | charge, 840 ms
+- Provider | API | approved
+- API | API | writes the receipt
+- API | Database | COMMIT
+:::
+```
+
+What contains what, such as files or parts: name | note. Two spaces deeper for each level.
+
+```markdown
+:::tree[Only the renderer changes]{highlight="`render.mjs`"}
+- `press/`
+  - `scripts/`
+    - `render.mjs` | six new components
+  - `theme/`
+:::
+```
+
+Results of checks: `pass`, `fail` or `unknown` | what | detail. The page writes the state in its own language; `unknown` reads "Not checked".
+
+```markdown
+:::checks[One of three criteria fails]
+- pass | Retries stop after three
+- fail | The alert fires within a minute | It took 14
+- unknown | Load above 100 orders a second | No test environment
+:::
+```
+
+A warning or a condition the reader must not miss. One or two on a page; anything less is a sentence or a margin note.
+
+```markdown
+:::callout[Do not deploy before the migration ends]
+Old servers cannot read the new column.
+:::
+```
+
+A titled frame for anything else: a drawing, a table, a code diff, an image.
 
 ````markdown
 :::figure[`COMMIT` moved down one line]{note="Order handling" source="PR #12"}
@@ -82,7 +145,7 @@ Pool size divided by hold time.
 :::
 ```
 
-`figure`, `bars`, `compare` and `timeline` all take `note` (scope, unit, period) and `source`.
+All of these take `note` (scope, unit, period) and `source`, except `decision`, `figures`, `callout` and `details`.
 
 ## In the text
 

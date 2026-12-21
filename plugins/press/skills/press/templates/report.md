@@ -8,7 +8,7 @@ What was found and what it means. Bold sections are required; leave the others o
 |---|---|---|
 | **Conclusion** | What is it, and what do I do? | `decision`; when nothing is to be decided, `label` it "Conclusion" |
 | Key figures | How big is it? | `figures`, only numbers the conclusion uses |
-| **3 to 5 findings**, one `##` each | Why should I believe it? | the evidence: `bars`, `timeline`, a table or a diagram, with a sentence or two |
+| **3 to 5 findings**, one `##` each | Why should I believe it? | the evidence: `bars`, `line`, `timeline`, a table or a diagram, with a sentence or two |
 | **What this cannot tell** | Where does it stop? | a short list: what is unknown, and what that means for the decision |
 | Actions | Who does what by when? | a table, the next date first |
 | **Scope and sources** | Can I check it? | one line on what was looked at, then the sources in `details` |
