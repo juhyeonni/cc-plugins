@@ -21,6 +21,8 @@ Write at once by default. Ask first only when the user says to, or when this ses
 
 Read `references/format.md` for the syntax, and the one template that fits: `templates/report.md`, `templates/plan.md` or `templates/review.md`. Do not read the others. Read `references/writing.md` for how to write it.
 
+Then go through the **Check** list at the end of `writing.md` one line at a time against the draft, and fix what fails before you render. This is a step of its own: do it even when the draft reads well.
+
 Instructions or a template file from the user, or from a standing rule, win over all of these: follow their sections and order, and use press only for what they leave open.
 
 Write in the user's language. The page can be Korean, English or Japanese; for any other language, say so and ask which of the three to use.
