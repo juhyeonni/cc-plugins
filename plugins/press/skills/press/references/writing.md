@@ -50,10 +50,16 @@ Check that "this" and "그것" can only mean one thing.
 | The point is | Use |
 |---|---|
 | a size or a change | `figures`, or `bars` with one bar highlighted |
+| a trend over time | `line` |
 | a choice between options | `compare` with the recommended column |
 | when things happened, or how long they took | `timeline` |
 | what changed in code or text | a `diff` in a `figure` |
-| how parts connect, or where it got stuck | a small SVG in a `figure` |
+| steps in a row, or where they got stuck | `flow` |
+| who calls whom, and in what order | `sequence` |
+| what contains what | `tree` |
+| what passed, failed or was not checked | `checks` |
+| a condition that must not be missed | `callout` |
+| parts that branch or connect both ways | a small SVG in a `figure` |
 | who does what by when | a table |
 | a cause, a reason, a judgement | prose |
 

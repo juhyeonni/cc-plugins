@@ -7,15 +7,15 @@ const GOOGLE = 'https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&'
 const LANGS = {
   ko: {
     sans: 'Noto Sans KR', serif: 'Noto Serif KR', sansFallback: '"Apple SD Gothic Neo","Malgun Gothic",sans-serif', serifFallback: 'AppleMyungjo,Batang,serif',
-    contents: '목차', estimate: '추정', recommended: '추천', decision: '결정이 필요합니다', source: '출처', copy: '복사', copied: '복사됨', copyFailed: '복사하지 못함', note: '주석', back: '본문으로', link: '이 제목의 링크',
+    contents: '목차', estimate: '추정', recommended: '추천', decision: '결정이 필요합니다', source: '출처', copy: '복사', copied: '복사됨', copyFailed: '복사하지 못함', note: '주석', back: '본문으로', link: '이 제목의 링크', pass: '통과', fail: '실패', unknown: '확인 못 함', caution: '주의', axis: (from) => `세로축은 ${from}부터 시작합니다`,
   },
   en: {
     sans: 'Source Sans 3', serif: 'Source Serif 4', sansFallback: 'system-ui,sans-serif', serifFallback: 'Georgia,serif',
-    contents: 'Contents', estimate: 'Estimate', recommended: 'Recommended', decision: 'Decision needed', source: 'Source', copy: 'Copy', copied: 'Copied', copyFailed: 'Copy failed', note: 'Note', back: 'Back to text', link: 'Link to this heading',
+    contents: 'Contents', estimate: 'Estimate', recommended: 'Recommended', decision: 'Decision needed', source: 'Source', copy: 'Copy', copied: 'Copied', copyFailed: 'Copy failed', note: 'Note', back: 'Back to text', link: 'Link to this heading', pass: 'Pass', fail: 'Fail', unknown: 'Not checked', caution: 'Caution', axis: (from) => `The vertical axis starts at ${from}`,
   },
   ja: {
     sans: 'Noto Sans JP', serif: 'Noto Serif JP', sansFallback: '"Hiragino Sans","Yu Gothic",sans-serif', serifFallback: '"Hiragino Mincho ProN","Yu Mincho",serif',
-    contents: '目次', estimate: '推定', recommended: '推奨', decision: '判断が必要です', source: '出典', copy: 'コピー', copied: 'コピーしました', copyFailed: 'コピーできません', note: '注', back: '本文へ', link: 'この見出しへのリンク',
+    contents: '目次', estimate: '推定', recommended: '推奨', decision: '判断が必要です', source: '出典', copy: 'コピー', copied: 'コピーしました', copyFailed: 'コピーできません', note: '注', back: '本文へ', link: 'この見出しへのリンク', pass: '合格', fail: '不合格', unknown: '未確認', caution: '注意', axis: (from) => `縦軸は${from}から始まります`,
   },
 }
 
@@ -182,13 +182,13 @@ function render(source) {
       attrs: ['note', 'source', 'highlight'],
       html(block) {
         const rows = cells(block, 2, 3).map(({ row: [name, value, note], line }) => {
-          const number = Number(value.replaceAll(',', ''))
-          if (value === '' || !Number.isFinite(number) || number < 0) fail(line, `a bar needs a number of zero or more, not "${value}"`)
+          const number = toNumber(value)
+          if (!(number >= 0)) fail(line, `a bar needs a number of zero or more, not "${value}"`)
           return { name, value, number, note }
         })
         const highlight = highlighted(block, rows.map((r) => r.name))
         const max = Math.max(...rows.map((r) => r.number)) || 1
-        return figure(block, () => `<div class="bars">${rows.map((r) => `<span>${inline(r.name)}</span><div><i${r.name === highlight ? ' class="on"' : ''} style="--r:${(r.number / max).toFixed(4)}"></i><b>${esc(r.value)}</b>${r.note ? `<small>${inline(r.note)}</small>` : ''}</div>`).join('')}</div>`)
+        return figure(block, () => `<div class="bars">${rows.map((r) => `<span${r.name === highlight ? ' class="on"' : ''}>${inline(r.name)}</span><div><i${r.name === highlight ? ' class="on"' : ''} style="--r:${(r.number / max).toFixed(4)}"></i><b>${esc(r.value)}</b>${r.note ? `<small>${inline(r.note)}</small>` : ''}</div>`).join('')}</div>`)
       },
     },
     compare: {
@@ -205,6 +205,37 @@ function render(source) {
     timeline: {
       attrs: ['note', 'source', 'highlight'],
       html: (block) => figure(block, () => timeline(block, cells(block, 2, 3), inline, meta.lang)),
+    },
+    line: {
+      attrs: ['note', 'source', 'highlight', 'series'],
+      html: (block) => figure(block, () => lineChart(block, cells(block, 2, 4), inline, words.axis)),
+    },
+    flow: {
+      attrs: ['note', 'source', 'highlight'],
+      html: (block) => figure(block, () => flow(block, cells(block, 1, 3), inline)),
+    },
+    sequence: {
+      attrs: ['note', 'source', 'highlight'],
+      html: (block) => figure(block, () => sequence(block, cells(block, 3, 4), inline)),
+    },
+    tree: {
+      attrs: ['note', 'source', 'highlight'],
+      html: (block) => figure(block, () => tree(block, inline)),
+    },
+    checks: {
+      attrs: ['note', 'source'],
+      html(block) {
+        const rows = cells(block, 2, 3)
+        for (const { row: [state], line } of rows) if (!Object.hasOwn(CHECKS, state)) fail(line, `a check is ${Object.keys(CHECKS).join(', ')}, not "${state}"`)
+        return figure(block, () => `<ul class="checks">${rows.map(({ row: [state, text, detail] }) => `<li class="${state}"><b><i aria-hidden="true">${CHECKS[state]}</i>${words[state]}</b><div>${inline(text)}${detail ? `<small>${inline(detail)}</small>` : ''}</div></li>`).join('')}</ul>`)
+      },
+    },
+    callout: {
+      attrs: ['label'],
+      html(block) {
+        if (!block.lines.some((line) => line.trim())) fail(block.line, 'callout has no text')
+        return `<div class="callout" role="note"><p class="ask">${esc(block.attrs.label ?? words.caution)}</p>${block.title ? `<p class="point">${inline(block.title)}</p>` : ''}${blocks(block.lines, block.line + 1)}</div>`
+      },
     },
     details: {
       attrs: [],
@@ -274,7 +305,7 @@ function render(source) {
   const contents = sections.length
     ? `<nav class="toc" aria-labelledby="press-contents"><b id="press-contents">${words.contents}</b><ol>${sections.map((s) => `<li><a href="#${s.id}">${s.plain}</a></li>`).join('')}</ol></nav>`
     : ''
-  const article = sections.map((s) => `<section><h2 id="${s.id}">${s.html}<a class="anchor" href="#${s.id}" aria-label="${words.link}">¶</a></h2>\n${s.out.join('\n')}</section>`).join('\n')
+  const article = sections.map((s) => `<section><h2 id="${s.id}">${s.html}<a class="anchor" href="#${s.id}" aria-label="${words.link}">¶</a></h2>\n${s.out.join('\n')}${sections.length > 3 ? `<a class="up" href="#press-contents">↑ ${words.contents}</a>` : ''}</section>`).join('\n')
   const google = `${GOOGLE}family=${words.sans.replaceAll(' ', '+')}:wght@400;500;700&family=${words.serif.replaceAll(' ', '+')}:wght@700&display=swap`
 
   return `<!doctype html>
@@ -529,15 +560,26 @@ function cells(block, min, max) {
   return rows
 }
 
+const CHECKS = { pass: '✓', fail: '✕', unknown: '?' }
+
+const toNumber = (text) => (text === '' ? NaN : Number(text.replaceAll(',', '')))
+
 function highlighted(block, names) {
   const { highlight } = block.attrs
   if (highlight !== undefined && !names.includes(highlight)) fail(block.line, `highlight "${highlight}" matches no row`)
   return highlight
 }
 
+const NUMBER = /^[-−+~]?[$₩¥€£]?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?%?$/
+
 function table(token, cell, { pick = -1, recommended, className } = {}) {
   const bare = token.header.every((c) => !c.text.trim())
-  const kind = (i) => [i === pick && 'pick', token.align[i] === 'right' && 'num'].filter(Boolean).join(' ')
+  const numeric = token.header.map((_, i) => {
+    if (token.align[i]) return token.align[i] === 'right'
+    const texts = token.rows.map((row) => row[i].text.trim()).filter((text) => !/^[-–—]?$/.test(text))
+    return i > 0 && !className && texts.length > 0 && texts.every((text) => NUMBER.test(text))
+  })
+  const kind = (i) => [i === pick && 'pick', numeric[i] && 'num'].filter(Boolean).join(' ')
   const attr = (i, text = '') => {
     const names = [kind(i), /^[\d.,:%~/–-]+$/.test(text) && 'fit'].filter(Boolean).join(' ')
     return names ? ` class="${names}"` : ''
@@ -590,9 +632,10 @@ function markChanges(lines) {
 
 const MINUTE = 60_000
 const LONGEST = 240
+const TIME = /^(?:(\d{4})-(\d\d)-(\d\d))?(?:(?:^| )(\d\d):(\d\d))?$/
 
 function parseTime(text, line) {
-  const m = /^(?:(\d{4})-(\d\d)-(\d\d))?(?:(?:^| )(\d\d):(\d\d))?$/.exec(text)
+  const m = TIME.exec(text)
   const bad = () => fail(line, `"${text}" is not a time: write 14:02, 2026-01-31 or 2026-01-31 14:02`)
   if (!m || !text) bad()
   const [, y = '2000', mo = '01', d = '01', h = '00', min = '00'] = m
@@ -629,6 +672,152 @@ function timeline(block, rows, inline, lang) {
     return `<li${names ? ` class="${names}"` : ''}${gap}><time>${esc(event.when)}</time><i></i><div><span>${inline(event.text)}</span>${event.detail ? `<small>${inline(event.detail)}</small>` : ''}${cut ? `<em>${duration(event.gap, lang)}</em>` : ''}</div></li>`
   })
   return `<ol class="timeline">${items.join('')}</ol>`
+}
+
+function flow(block, rows, inline) {
+  const highlight = highlighted(block, rows.map(({ row }) => row[0]))
+  if (rows.length < 2) fail(block.line, 'flow needs at least 2 steps')
+  const last = rows.at(-1)
+  if (last.row[2]) fail(last.line, 'the last step leads nowhere: leave out its third cell')
+  const steps = rows.map(({ row: [name, detail, next] }, i) => {
+    const arrow = i < rows.length - 1 ? `<div class="to">${next ? `<small>${inline(next)}</small>` : ''}<i></i></div>` : ''
+    return `<li><div class="step${name === highlight ? ' on' : ''}"><b>${inline(name)}</b>${detail ? `<small>${inline(detail)}</small>` : ''}</div>${arrow}</li>`
+  })
+  return `<div class="scroll" tabindex="0"><ol class="flow${rows.length <= 4 ? ' across' : ''}" style="--gaps:${rows.length - 1}">${steps.join('')}</ol></div>`
+}
+
+function sequence(block, rows, inline) {
+  const highlight = highlighted(block, rows.map(({ row }) => row[2]))
+  for (const { row: [from, to, message, kind], line } of rows) {
+    if (!to || !message) fail(line, 'a sequence row is "- from | to | message"')
+    if (kind !== undefined && (kind !== 'reply' || from === to)) fail(line, 'the fourth cell can only be "reply", on a message back to another participant')
+  }
+  const who = [...new Set(rows.flatMap(({ row }) => row.slice(0, 2)))]
+  if (who.length < 2 || who.length > 5) fail(block.line, `sequence takes 2 to 5 participants, not ${who.length}`)
+  const messages = rows.map(({ row: [from, to, message, kind] }) => {
+    const [a, b] = [who.indexOf(from), who.indexOf(to)]
+    const own = a === b
+    // a step of its own takes the room to the next lifeline, or to the one before when it is the last
+    const left = own && a === who.length - 1 ? a - 1 : Math.min(a, b)
+    const span = own ? 1 : Math.abs(a - b)
+    const names = [own ? 'own' : '', (own ? left < a : b < a) && 'back', kind, message === highlight && 'on'].filter(Boolean).join(' ')
+    return `<li${names ? ` class="${names}"` : ''} style="grid-column:${left + 1}/span ${span + 1};--span:${span + 1}"><span class="hidden">${inline(from)}${own ? '' : ` → ${inline(to)}`}: </span><span>${inline(message)}</span><i></i></li>`
+  })
+  return `<div class="scroll" tabindex="0"><div class="sequence" style="--n:${who.length}"><div class="who" aria-hidden="true">${who.map((name) => `<b>${inline(name)}</b>`).join('')}</div><ol>${messages.join('')}</ol></div></div>`
+}
+
+function tree(block, inline) {
+  const root = { children: [] }
+  const open = [root]
+  const names = []
+  block.lines.forEach((text, i) => {
+    if (!text.trim()) return
+    const line = block.line + 1 + i
+    const m = /^((?: {2})*)- (.+)$/.exec(text)
+    const [name, note, ...rest] = m ? m[2].split(/(?<!\\)\|/).map((cell) => cell.trim().replaceAll('\\|', '|')) : []
+    if (!name || rest.length) fail(line, `tree rows are "- name | note", two spaces deeper for each level, not "${text}"`)
+    const depth = m[1].length / 2
+    if (depth > open.length - 1) fail(line, 'this row is more than one level below the row before it')
+    open.length = depth + 1
+    const node = { name, note, children: [] }
+    open.at(-1).children.push(node)
+    open.push(node)
+    names.push(name)
+  })
+  if (!names.length) fail(block.line, 'tree has no rows')
+  const highlight = highlighted(block, names)
+  const list = (nodes) => nodes.map(({ name, note, children }) => `<li><div${name === highlight ? ' class="on"' : ''}><span>${inline(name)}</span>${note ? `<small>${inline(note)}</small>` : ''}</div>${children.length ? `<ul>${list(children)}</ul>` : ''}</li>`).join('')
+  return `<ul class="tree">${list(root.children)}</ul>`
+}
+
+const PLOT = 200
+const LABEL = 20
+
+// about five round values that cover the data; the axis starts at zero unless that would flatten the line
+function axis(values) {
+  const [min, max] = [Math.min(...values), Math.max(...values)]
+  const low = min >= 0 && min < max * 0.7 ? 0 : min
+  const range = Math.max(max, low) - low || Math.abs(max) || 1
+  const power = 10 ** Math.floor(Math.log10(range / 4))
+  const step = [1, 2, 5, 10].find((n) => n * power * 4 >= range * 0.999) * power
+  const from = Math.floor(low / step + 1e-9)
+  const to = Math.max(Math.ceil(max / step - 1e-9), from + 1)
+  const digits = Math.min(20, Math.max(0, -Math.floor(Math.log10(step) + 1e-9)))
+  return Array.from({ length: to - from + 1 }, (_, i) => Number(((from + i) * step).toFixed(digits)))
+}
+
+const textWidth = (text) => [...text].reduce((sum, c) => sum + (c > '\u2e80' ? 14 : 8), 0)
+
+// the points whose x labels fit side by side in a plot this wide, the most important first
+function fitting(points, order, width) {
+  const taken = []
+  return new Set(order.filter((i) => {
+    const size = textWidth(points[i].label)
+    const start = points[i].at * width - size * anchor(points[i].at)
+    if (taken.some(([a, b]) => start < b + 12 && start + size > a - 12)) return false
+    taken.push([start, start + size])
+    return true
+  }))
+}
+// how much of a label sits left of its point, so that none leaves the plot
+const anchor = (at) => (at < 0.08 ? 0 : at > 0.92 ? 1 : 0.5)
+
+function lineChart(block, rows, inline, axisNote) {
+  const highlight = highlighted(block, rows.map(({ row }) => row[0]))
+  const count = rows[0].row.length - 1
+  const series = block.attrs.series?.split('|').map((name) => name.trim()) ?? ['']
+  if (series.length !== count) fail(block.line, `${count} ${count === 1 ? 'value' : 'values'} in a row, but ${block.attrs.series === undefined ? 'no series names' : `${series.length} in series`}: write series="A | B"`)
+  if (rows.length < 2) fail(block.line, 'line needs at least 2 points')
+
+  const timed = rows.every(({ row }) => TIME.test(row[0]))
+  const points = rows.map(({ row: [x, ...texts], line }, i) => {
+    if (texts.length !== count) fail(line, `this row has ${texts.length} values and the first has ${count}`)
+    const values = texts.map(toNumber)
+    const bad = values.findIndex((value) => !Number.isFinite(value))
+    if (bad !== -1) fail(line, `a line needs numbers, not "${texts[bad]}"`)
+    return { x, texts, values, line, ...(timed ? parseTime(x, line) : { time: i }) }
+  })
+  points.forEach((point, i) => {
+    if (!i) return
+    if (point.kind !== points[0].kind) fail(point.line, 'write every time in the line the same way')
+    if (point.time <= points[i - 1].time) fail(point.line, `"${point.x}" is out of order`)
+  })
+  const [first, last] = [points[0], points.at(-1)]
+  for (const point of points) point.at = (point.time - first.time) / (last.time - first.time)
+
+  // what every date shares is written once, below the first label
+  const shared = timed && (points.every((p) => p.x.length === 16 && p.x.slice(0, 10) === first.x.slice(0, 10)) ? 11 : points.every((p) => p.x.length >= 10 && p.x.slice(0, 4) === first.x.slice(0, 4)) ? 5 : 0)
+  for (const point of points) point.label = point.x.slice(shared || 0)
+
+  const ticks = axis(points.flatMap((p) => p.values))
+  const y = (value) => Number(((1 - (value - ticks[0]) / (ticks.at(-1) - ticks[0])) * PLOT).toFixed(2))
+  const percent = (at) => `${Number((at * 100).toFixed(2))}%`
+  const lines = series.map((_, s) => `<polyline points="${points.map((p) => `${Number((p.at * 100).toFixed(2))},${y(p.values[s])}`).join(' ')}"/>`).reverse().join('')
+
+  const chosen = points.findIndex((p) => p.x === highlight)
+  let dot = ''
+  if (chosen !== -1) {
+    const { at, values, texts } = points[chosen]
+    const around = [points[chosen - 1], points[chosen + 1]].filter(Boolean)
+    const below = around.every((p) => p.values[0] > values[0]) && y(values[0]) < PLOT - 30
+    const value = chosen === points.length - 1 ? '' : `<b${below ? ' class="below"' : ''} style="--shift:${-100 * anchor(at)}%">${esc(texts[0])}</b>`
+    dot = `<span class="dot" style="left:${percent(at)};top:${y(values[0])}px">${value}</span>`
+  }
+
+  const ends = series.map((name, s) => ({ name, text: last.texts[s], s, top: y(last.values[s]) - LABEL / 2 })).sort((a, b) => a.top - b.top)
+  ends.forEach((end, i) => i && (end.top = Math.max(end.top, ends[i - 1].top + LABEL)))
+  ends.toReversed().forEach((end, i, all) => (end.top = Math.min(end.top, i ? all[i - 1].top - LABEL : PLOT + 4 - LABEL / 2)))
+
+  const stride = Math.max(1, Math.ceil((points.length - 1) / 6))
+  const others = [...points.keys()].filter((i) => i % stride === 0)
+  const order = [...new Set([chosen, 0, points.length - 1, ...others])].filter((i) => i >= 0)
+  const [wide, narrow] = [fitting(points, order, 500), fitting(points, order, 210)]
+  const xs = points.map(({ label, at }, i) => (wide.has(i) ? `<span class="${[i === chosen && 'on', !narrow.has(i) && 'extra'].filter(Boolean).join(' ')}" style="left:${percent(at)};--shift:${-100 * anchor(at)}%">${esc(label)}</span>` : '')).join('')
+
+  const digits = Math.max(...ticks.map((t) => String(t).split('.')[1]?.length ?? 0))
+  const format = (value) => value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: 20 })
+  const spoken = series.map((name, s) => `${name ? `${name}: ` : ''}${points.map((p) => `${p.x} ${p.texts[s]}`).join(', ')}`).join('; ')
+  return `<div class="line" role="img" aria-label="${esc(spoken)}"><div class="ticks">${ticks.map((t) => `<span style="top:${y(t) - LABEL / 2}px">${format(t)}</span>`).join('')}</div><div class="plot" style="height:${PLOT}px">${ticks.map((t) => `<hr style="top:${y(t)}px">`).join('')}<svg viewBox="0 0 100 ${PLOT}" preserveAspectRatio="none">${lines}</svg>${points.length <= 60 ? points.map((p) => `<i style="left:${percent(p.at)}"></i>`).join('') : ''}${dot}</div><div class="ends">${ends.map(({ name, text, s, top }) => `<span${s ? '' : ` class="${chosen === points.length - 1 ? 'main on' : 'main'}"`} style="top:${top}px">${name ? `${inline(name)} ` : ''}<b>${esc(text)}</b></span>`).join('')}</div><div class="xs">${xs}</div>${shared ? `<div class="shared">${esc(first.x.slice(0, shared - 1))}</div>` : ''}</div>${ticks[0] > 0 || ticks.at(-1) < 0 ? `<p class="src">${axisNote(format(ticks[0]))}</p>` : ''}`
 }
 
 const [input, output = input?.replace(/(\.md)?$/, '.html')] = process.argv.slice(2)

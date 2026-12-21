@@ -23,13 +23,23 @@
       end = y + note.offsetHeight + 16
     }
   }
+  // only a box that really scrolls needs to stop the Tab key
+  const boxes = all('[tabindex="0"]')
+  const stops = () => {
+    for (const box of boxes) box.tabIndex = box.scrollWidth > box.clientWidth ? 0 : -1
+  }
+  const toc = document.querySelector('.toc')
+  let shown = -1
   const follow = () => {
     const atEnd = scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 4
     const current = atEnd ? headings.length - 1 : headings.findLastIndex((h) => h.getBoundingClientRect().top < innerHeight * 0.35)
     links.forEach((link, i) => (i === current ? link.setAttribute('aria-current', 'true') : link.removeAttribute('aria-current')))
+    if (current !== shown && current >= 0 && toc.scrollHeight > toc.clientHeight) toc.scrollTop = links[current].offsetTop - toc.clientHeight / 2
+    shown = current
   }
   const refresh = () => {
     place()
+    stops()
     follow()
   }
 
@@ -55,7 +65,7 @@
       setTimeout(() => (button.textContent = label), 1600)
     })
   }
-  for (const details of all('details')) details.addEventListener('toggle', place)
+  for (const details of all('details')) details.addEventListener('toggle', refresh)
 
   let closed = []
   addEventListener('beforeprint', () => {

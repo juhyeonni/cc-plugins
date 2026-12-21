@@ -35,6 +35,7 @@ Without a word about publishing, the page opens in your browser and stays on you
 - **Three types.** A report says what was found, a plan says what to do, a review judges someone's work. Each has a template that says which sections it needs.
 - **The conclusion first.** The first screen is enough to decide on. The body holds the evidence, and collapsed sections hold raw material.
 - **Built like a paper, said in plain words.** Each finding goes claim, evidence, meaning, and the draft is checked against a list of writing principles before it becomes a page.
+- **Common pictures ready made.** Key figures, bars, trend lines, timelines, flows, sequences, trees, comparisons and check lists are a few rows of text each, so nothing has to be drawn by hand.
 - **Marked estimates.** A claim that was not checked says so, with the reason in the margin.
 - **One design.** Contents on the left, notes in the right margin, light and dark, and one column on a phone. Korean, English and Japanese.
 

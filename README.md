@@ -40,7 +40,7 @@ See each plugin's own README for details, setup, and usage.
 | Plugin | Description | Requirements | Version | Install |
 |---|---|---|---|---|
 | [clear-draft](plugins/clear-draft/) | Ask for the missing inputs first, then write the draft. | — | 0.2.2 | `/plugin install clear-draft@juhyeonni` |
-| [press](plugins/press/) | Turn a session's result or a Markdown file into one HTML report, plan or review that reads fast and always looks the same. | Node.js 20+ | 0.1.0 | `/plugin install press@juhyeonni` |
+| [press](plugins/press/) | Turn a session's result or a Markdown file into one HTML report, plan or review that reads fast and always looks the same. | Node.js 20+ | 0.2.0 | `/plugin install press@juhyeonni` |
 
 ### Session — working with Claude Code itself
 
