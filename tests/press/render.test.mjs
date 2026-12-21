@@ -98,7 +98,7 @@ test('every component renders and leaves no source syntax behind', () => {
 })
 
 test('a note comes right after its paragraph and links both ways', () => {
-  assert.match(page(everything), /href="#n1" id="r1"[\s\S]*?<\/p>\s*<aside class="note" id="n1"><a href="#r1"/)
+  assert.match(page(everything), /href="#press-note-1" id="press-ref-1"[\s\S]*?<\/p>\s*<aside class="note" id="press-note-1"><a href="#press-ref-1"/)
 })
 
 test('bad syntax fails with its line number and writes nothing', () => {
@@ -129,6 +129,10 @@ test('bad syntax fails with its line number and writes nothing', () => {
     'indented closing': [':::details[A]\nx\n  :::', 8, /beginning of the line/],
     'section heading in a quote': ['ok\n\n> ## A', 8, /##/],
     'note cited only in raw HTML': ['<div>a[^x]</div>\n\n[^x]: Lost.', 8, /raw HTML/],
+    'unclosed element': ['ok\n\n<aside>\n\nText.', 8, /<aside> is never closed/],
+    'HTML with a blank line, begun inside a line': ['ok\n\nSee <span>a\n\n  b</span>', 8, /own line/],
+    'HTML with a blank line, begun after a list marker': ['- <aside>\n\n      <p>a</p>\n  </aside>', 6, /own line/],
+    'bar in HTML in a table cell': ['| a | b |\n|---|---|\n| c | d |\n| <i>x | y</i> | e |', 9, /cell/],
     'title as a heading': ['# Again', 6, /title/],
   }
   for (const [name, [body, line, message]] of Object.entries(cases)) {
@@ -242,8 +246,8 @@ test('bold ends at its asterisks when a particle follows punctuation', () => {
 test('notes in the title and summary work, and a missing one names its line', () => {
   const { html } = run('---\ntitle: Outage[^a]\nsummary: Short[^b]\nlang: en\n---\nText[^c]\n\n[^a]: One.\n[^b]: Two.\n [^c]: Three.')
   assert.match(html, /<title>Outage<\/title>/)
-  assert.match(html.match(/<header>[\s\S]*?<\/header>/)[0], /id="n1"[\s\S]*One\.[\s\S]*id="n2"[\s\S]*Two\./)
-  assert.match(main(html), /id="n3"[\s\S]*Three\./)
+  assert.match(html.match(/<header>[\s\S]*?<\/header>/)[0], /id="press-note-1"[\s\S]*One\.[\s\S]*id="press-note-2"[\s\S]*Two\./)
+  assert.match(main(html), /id="press-note-3"[\s\S]*Three\./)
 
   const missing = run('---\ntitle: T\nsummary: Short[^b]\nlang: en\n---\nText.')
   assert.match(missing.stderr, /:3: .*\[\^b\]/)
@@ -254,4 +258,39 @@ test('an indented SVG with a blank line stays unchanged, and indented code may h
   const svg = '  <svg viewBox="0 0 10 10">\n\n    <text>*a*</text>\n\n  </svg>'
   assert.ok(page(svg).includes(svg))
   assert.match(text(page('- a\n\n    ```md\n    :::bars\n    ```')), /:::bars/)
+})
+
+test('HTML of any kind passes through unchanged, wherever it stands', () => {
+  const blocks = [
+    '<aside class="x">\n\n    <p>hi *a*</p>\n</aside>',
+    '<ul>\n<li>1</li>\n\n    <li>_2_</li>\n</ul>',
+    '<my-card title="a > b">\n\n# not a heading\n\n</my-card>',
+    '<p>one *a*</p>',
+    '<!-- a\n\n:::nope\n-->',
+    '<span>\n\n*a*\n\n</span>',
+    '<div>\n<div>\n\n    x\n</div>\n</div>',
+  ]
+  for (const html of blocks) assert.ok(page(`Before.\n\n${html}\n\nAfter.`).includes(html), html)
+  const inline = ['<svg viewBox="0 0 9 9"><text>*a* _b_ `c`</text></svg>', '<b title="x > y">*a*</b>', '<i><i>_a_</i> &amp; [x](y)</i>', '<img src="a_b_c.png" alt="*">', '<br>']
+  for (const html of inline) {
+    for (const place of ['See HTML here.', '- item HTML end', '| a |\n|---|\n| HTML |', '> quote HTML', '**bold** HTML *em*']) {
+      assert.ok(page(place.replace('HTML', () => html)).includes(html), `${html} in ${place}`)
+    }
+  }
+})
+
+test('HTML in code and generics in code stay text', () => {
+  const html = page('Use `<aside>` and `List<T>`.\n\n    <aside>\n\n```html\n<ul>\n```\n\n<https://example.com> and 1 < 2')
+  assert.match(html, /<code>&lt;aside&gt;<\/code>/)
+  assert.match(html, /<code>&lt;ul&gt;<\/code>/)
+  assert.match(html, /<a href="https:\/\/example\.com">/)
+})
+
+test('no heading shares its id with anything else on the page', () => {
+  const html = page('## A\n\n## A\n\n## A 1\n\n## TOC\n\n## press-contents\n\n## Press ref 1\n\n## Own\n\nText[^a]\n\n<svg viewBox="0 0 9 9"><g id="own"/></svg>\n\n[^a]: Note.')
+  const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])
+  assert.equal(new Set(ids).size, ids.length, ids.join(' '))
+  const links = [...html.match(/<nav[\s\S]*?<\/nav>/)[0].matchAll(/href="#([^"]+)">(.*?)</g)]
+  assert.equal(links.length, 7)
+  for (const [, id, label] of links) assert.ok(html.includes(`<h2 id="${id}">${label}<`), `${id} ${label}`)
 })

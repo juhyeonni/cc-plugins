@@ -3,7 +3,7 @@
   const page = document.querySelector('.page')
   const headings = all('section>h2')
   const links = all('.toc a')
-  const notes = all('.note').map((note) => ({ note, ref: document.getElementById(note.id.replace('n', 'r')) }))
+  const notes = all('.note').map((note) => ({ note, ref: document.getElementById(note.id.replace('note', 'ref')) }))
   const wide = matchMedia('screen and (min-width:1240px)')
   document.documentElement.classList.add('js')
 

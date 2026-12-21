@@ -95,5 +95,7 @@ Pool size divided by hold time.
 When no component fits, write `<svg>` or HTML at the start of a line. Inside it, use the theme's colors so that dark mode works: `var(--ink)`, `var(--dim)` for secondary, `var(--line)`, `var(--panel)`, `var(--bar)`, and `var(--accent)` for the one thing that matters.
 
 - Give the SVG a `viewBox` at most 440 wide when it can be, with text of 13 or more, so a phone shows it whole. A wider one scrolls sideways there.
+- What is inside HTML is HTML only: no Markdown, notes or `:estimate` there. Close every element, and start one that holds a blank line on its own line.
+- Give an `id` inside an SVG a name that no other drawing on the page uses.
 - Set `role="img"` and an `aria-label` that says what the drawing shows.
 - Leave room for text: a Korean or Japanese character is as wide as the font size.

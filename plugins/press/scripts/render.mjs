@@ -57,6 +57,7 @@ function render(source) {
   const lines = all.slice(start)
   const front = ['title', 'summary'].filter((key) => meta[key]).map((key) => [meta[key], lineOf[key]])
   const notes = takeNotes(lines, start + 1, front)
+  checkHtml(lines, start + 1)
   const links = []
   eachLine(lines, (line, _, inCode) => {
     if (!inCode && /^ {0,3}\[[^\]^][^\]]*\]:\s*\S/.test(line)) links.push(line)
@@ -74,14 +75,14 @@ function render(source) {
       pending.push(note)
     }
     const n = note.number
-    return `<a class="ref" href="#n${n}"${first ? ` id="r${n}"` : ''} aria-label="${words.note} ${n}">${n}</a>`
+    return `<a class="ref" href="#press-note-${n}"${first ? ` id="press-ref-${n}"` : ''} aria-label="${words.note} ${n}">${n}</a>`
   }
   const flushNotes = () => {
     const out = pending.map((note) => {
       insideNote = note
       const html = body.parseInline(note.text)
       insideNote = null
-      return `<aside class="note" id="n${note.number}"><a href="#r${note.number}" aria-label="${words.back}">${note.number}</a>${html}</aside>`
+      return `<aside class="note" id="press-note-${note.number}"><a href="#press-ref-${note.number}" aria-label="${words.back}">${note.number}</a>${html}</aside>`
     })
     pending = []
     return out.join('\n')
@@ -118,23 +119,33 @@ function render(source) {
       },
     },
   ]
+  // an element inside a line, up to its closing tag, is HTML and nothing else
+  const element = {
+    name: 'element', level: 'inline',
+    start: (s) => s.search(/<[a-z]/i),
+    tokenizer(s) {
+      const end = VOID.has(tagOf(s)) ? -1 : elementEnd(s)
+      return end > 0 ? { type: 'element', raw: s.slice(0, end) } : undefined
+    },
+    renderer: (token) => token.raw,
+  }
   const renderer = {
     code: ({ text, lang }) => codeBlock(text, lang, words),
     table(token) {
       return table(token, (cell) => this.parser.parseInline(cell.tokens))
     },
   }
-  const body = new Marked({ extensions, renderer })
+  const body = new Marked({ extensions: [...extensions, element], renderer })
   const label = new Marked({ extensions, renderer: { html: ({ text }) => esc(text) } })
   const inline = (s) => label.parseInline(s)
 
-  const ids = new Map()
+  const ids = takenIds(lines, notes.size)
   const headingId = (text) => {
     const slug = text.toLowerCase().replace(/<[^>]*>|&\w+;/g, '').replace(/[^\p{L}\p{M}\p{N}\s_-]/gu, '').trim().replace(/\s+/g, '-') || 'section'
-    const id = /^[nr]\d+$/.test(slug) ? `${slug}-` : slug
-    const seen = ids.get(id) ?? 0
-    ids.set(id, seen + 1)
-    return seen ? `${id}-${seen}` : id
+    let id = slug
+    for (let n = 1; ids.has(id); n++) id = `${slug}-${n}`
+    ids.add(id)
+    return id
   }
 
   const caption = (title, { note }) =>
@@ -258,10 +269,10 @@ function render(source) {
     (html) => html && (sections.at(-1)?.out ?? lead).push(html),
   )
 
-  for (const [id, note] of notes) if (!note.number) fail(note.line, `note [^${id}] is cited only inside raw HTML, where it is not read`)
+  for (const [id, note] of notes) if (!note.number) fail(note.line, `note [^${id}] is cited only where notes are not read, such as inside raw HTML`)
 
   const contents = sections.length
-    ? `<nav class="toc" aria-labelledby="toc"><b id="toc">${words.contents}</b><ol>${sections.map((s) => `<li><a href="#${s.id}">${s.plain}</a></li>`).join('')}</ol></nav>`
+    ? `<nav class="toc" aria-labelledby="press-contents"><b id="press-contents">${words.contents}</b><ol>${sections.map((s) => `<li><a href="#${s.id}">${s.plain}</a></li>`).join('')}</ol></nav>`
     : ''
   const article = sections.map((s) => `<section><h2 id="${s.id}">${s.html}<a class="anchor" href="#${s.id}" aria-label="${words.link}">¶</a></h2>\n${s.out.join('\n')}</section>`).join('\n')
   const google = `${GOOGLE}family=${words.sans.replaceAll(' ', '+')}:wght@400;500;700&family=${words.serif.replaceAll(' ', '+')}:wght@700&display=swap`
@@ -331,7 +342,80 @@ function takeNotes(lines, base, front) {
   return notes
 }
 
-const RAW = /^(?:\s*<(svg)\b| {0,3}<(div|figure|table|details|section|style)\b)/i
+const VOID = new Set('area base br col embed hr img input link meta source track wbr'.split(' '))
+const PHRASING = new Set('a abbr b bdi bdo button cite code data del dfn em i ins kbd label mark q s samp small span strong sub sup time u var'.split(' '))
+const LIST = /^\s*(?:[-*+]|\d+[.)])\s/
+
+const tagOf = (html) => /^<(!--|[a-z][\w-]*(?=[\s/>]|$))/i.exec(html)?.[1].toLowerCase()
+
+// where the element that starts the string ends, or -1 when it is never closed
+function elementEnd(html) {
+  const tag = tagOf(html)
+  if (!tag) return -1
+  if (tag === '!--') return html.includes('-->') ? html.indexOf('-->') + 3 : -1
+  let depth = 0
+  for (const m of html.matchAll(new RegExp(`<(/?)${tag}(?=[\\s/>])(?:"[^"]*"|'[^']*'|[^'">])*?(/?)>`, 'gi'))) {
+    depth += m[1] ? -1 : m[2] ? 0 : 1
+    if (depth <= 0) return m.index + m[0].length
+  }
+  return -1
+}
+
+// the first element in the string that is still open at its end
+function openTag(html) {
+  let rest = html
+  for (;;) {
+    const at = rest.search(/<(?:!--|[a-z][\w-]*(?=[\s/>]|$))/i)
+    if (at === -1) return null
+    rest = rest.slice(at)
+    const tag = tagOf(rest)
+    const end = VOID.has(tag) ? tag.length + 1 : elementEnd(rest)
+    if (end === -1) return tag
+    rest = rest.slice(end)
+  }
+}
+
+// a line that starts an HTML block; a line that starts with <b>so</b> is still Markdown
+function startsHtml(line, inList) {
+  const html = line.trimStart()
+  const tag = tagOf(html)
+  if (!tag || VOID.has(tag) || (line.length - html.length > 3 && !inList)) return false
+  return !PHRASING.has(tag) || elementEnd(html) === -1
+}
+
+// Markdown ends HTML at a blank line, so an element with one has to start its own line
+function checkHtml(lines, base) {
+  const inList = lines.some((line) => LIST.test(line))
+  const masked = []
+  eachLine(lines, (line, _, inCode) => masked.push(inCode || (/^ {4}/.test(line) && !inList) ? 'x' : line))
+  const text = masked.join('\n').replace(/(?<!`)(`+)(?!`)(?:(?!\n\s*\n)[\s\S])*?(?<!`)\1(?!`)/g, (code) => code.replace(/[^\n]/g, 'x'))
+  for (let at = 0; ; ) {
+    const next = text.slice(at).search(/<(?:!--|[a-z][\w-]*(?=[\s/>]))/i)
+    if (next === -1) return
+    at += next
+    const end = VOID.has(tagOf(text.slice(at))) ? -1 : elementEnd(text.slice(at))
+    const alone = !text.slice(text.lastIndexOf('\n', at) + 1, at).trim()
+    const html = text.slice(at, at + Math.max(end, 0))
+    const row = text.slice(0, at).split('\n').length - 1
+    if (!alone && /\n\s*\n/.test(html)) fail(base + row, `<${tagOf(html)}> holds a blank line, so start it on its own line`)
+    if (/(?<!\\)\|/.test(html) && inTable(masked, row)) fail(base + row, `write \\| for the bar inside <${tagOf(html)}>: a bare one ends the table cell`)
+    at += end > 0 ? end : 1
+  }
+}
+
+function inTable(lines, row) {
+  let top = row
+  while (top > 0 && lines[top - 1].trim()) top--
+  return [top + 1, top + 2].some((i) => i <= row + 1 && /^[\s|:-]*-[\s|:-]*$/.test(lines[i] ?? '') && lines[i].includes('|'))
+}
+
+function takenIds(lines, noteCount) {
+  const ids = new Set(['press-contents'])
+  for (let n = 1; n <= noteCount; n++) ids.add(`press-note-${n}`).add(`press-ref-${n}`)
+  for (const [, a, b, c] of lines.join('\n').matchAll(/\bid\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi)) ids.add(a ?? b ?? c)
+  return ids
+}
+
 const INDENTED = /^(?:[\s>]|[-*+]\s|\d+[.)]\s)+:{3,}/
 
 const holdsSection = (token) =>
@@ -353,7 +437,7 @@ function split(lines, base) {
     const at = base + i
     if (raw) {
       raw.lines.push(line)
-      if (balance(raw.lines.join('\n'), raw.tag) <= 0) raw = null
+      if (!openTag(raw.lines.join('\n'))) raw = null
       return
     }
     if (!inCode && INDENTED.test(line)) fail(at, 'write ::: at the beginning of the line, outside lists and quotes')
@@ -382,25 +466,21 @@ function split(lines, base) {
       nodes.push(block)
       return
     }
-    const tag = inCode ? null : RAW.exec(line)?.slice(1).find(Boolean).toLowerCase()
-    if (tag) {
+    if (!inCode && startsHtml(line, text?.lines.some((before) => LIST.test(before)))) {
       endText()
-      const node = { type: 'raw', tag, line: at, lines: [line] }
+      const node = { type: 'raw', tag: tagOf(line.trimStart()), line: at, lines: [line] }
       nodes.push(node)
-      if (balance(line, tag) > 0) raw = node
+      if (openTag(line)) raw = node
       return
     }
     text ??= { type: 'text', line: at, lines: [] }
     text.lines.push(line)
   })
-  if (raw) fail(raw.line, `<${raw.tag}> is never closed`)
+  if (raw) fail(raw.line, `<${openTag(raw.lines.join('\n'))}> is never closed`)
   if (block) fail(stack.at(-1).line, `this block is never closed: end it with ${':'.repeat(stack.at(-1).length)}`)
   endText()
   return nodes
 }
-
-const balance = (html, tag) =>
-  [...html.matchAll(new RegExp(`<(/?)${tag}\\b[^>]*?(/?)>`, 'gi'))].reduce((n, [, close, self]) => n + (close ? -1 : self ? 0 : 1), 0) + (html.includes('>') ? 0 : 1)
 
 function rawBlock({ tag, lines }) {
   const html = lines.join('\n')
