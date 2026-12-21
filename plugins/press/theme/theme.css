@@ -74,16 +74,16 @@ svg text{font-family:inherit}
 .bars b{font-variant-numeric:tabular-nums;white-space:nowrap}
 .bars small{color:var(--dim);font-size:13px}
 
-.diff,.code{position:relative;margin:24px 0;border-block:1px solid var(--ink)}
-.diff ol,.code pre{margin:0;padding:10px 0;overflow-x:auto;font:14.5px/1.9 "IBM Plex Mono",ui-monospace,Menlo,monospace}
+.diff,.code{position:relative;margin:24px 0;padding-top:26px;border-block:1px solid var(--ink)}
+.diff ol,.code pre{margin:0;padding:4px 0 10px;overflow-x:auto;font:14.5px/1.9 "IBM Plex Mono",ui-monospace,Menlo,monospace}
 .diff ol{list-style:none;display:grid}
-.diff li{display:grid;grid-template-columns:24px 1fr;white-space:pre;padding-right:60px}
+.diff li{display:grid;grid-template-columns:24px 1fr;white-space:pre}
 .diff li>code{font-size:1em;background:none;padding:0}
 .diff .sign{color:var(--dim);text-align:center;user-select:none}
 .diff .add{background:var(--add)}.diff .add mark{background:var(--add-word)}
 .diff .del{background:var(--del)}.diff .del mark{background:var(--del-word)}
 mark{color:inherit;padding:.1em 0}
-.copy{position:absolute;z-index:1;right:0;top:6px;font:13px/1 var(--sans);color:var(--dim);background:var(--bg);border:0;padding:8px;cursor:pointer}
+.copy{position:absolute;right:0;top:0;font:13px/1 var(--sans);color:var(--dim);background:none;border:0;padding:7px 0 7px 8px;cursor:pointer}
 .copy:hover{color:var(--ink);text-decoration:underline;text-underline-offset:.25em}
 
 .timeline{list-style:none;margin:0;padding:0;font-size:16px;line-height:24px}
@@ -145,7 +145,8 @@ h2:hover .anchor,.anchor:focus-visible{opacity:1}
 .js .note.note{position:absolute;left:calc(20px + 196px + 52px + 660px + 52px);width:232px;margin:0;padding:0 0 0 18px}
 .note.on{color:var(--ink)}
 .js .note.on::before{content:"";position:absolute;left:-12px;top:3px;bottom:3px;width:2px;background:var(--accent)}
-.ref.on{background:var(--tint);outline:3px solid var(--tint)}
+.ref.on{background:var(--tint)}
+.ref.on:not(:focus-visible){outline:3px solid var(--tint)}
 }
 @media (max-width:560px){
 .figures{grid-template-columns:repeat(min(var(--n),2),1fr);gap:20px 0}

@@ -30,7 +30,7 @@ const fail = (line, message) => {
 }
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-const isFence = (line) => /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1]
+const isFence = (line) => /^\s*(`{3,}|~{3,})/.exec(line)?.[1]
 const closesFence = (line, fence) => {
   const mark = isFence(line)
   return mark && mark[0] === fence[0] && mark.length >= fence.length && line.trim() === mark
@@ -52,10 +52,11 @@ function eachLine(lines, visit) {
 
 function render(source) {
   const all = source.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n')
-  const { meta, start } = frontmatter(all)
+  const { meta, lineOf, start } = frontmatter(all)
   const words = LANGS[meta.lang]
   const lines = all.slice(start)
-  const notes = takeNotes(lines, start + 1)
+  const front = ['title', 'summary'].filter((key) => meta[key]).map((key) => [meta[key], lineOf[key]])
+  const notes = takeNotes(lines, start + 1, front)
   const links = []
   eachLine(lines, (line, _, inCode) => {
     if (!inCode && /^ {0,3}\[[^\]^][^\]]*\]:\s*\S/.test(line)) links.push(line)
@@ -174,8 +175,7 @@ function render(source) {
           if (value === '' || !Number.isFinite(number) || number < 0) fail(line, `a bar needs a number of zero or more, not "${value}"`)
           return { name, value, number, note }
         })
-        const { highlight } = block.attrs
-        if (highlight !== undefined && !rows.some((r) => r.name === highlight)) fail(block.line, `highlight "${highlight}" matches no row`)
+        const highlight = highlighted(block, rows.map((r) => r.name))
         const max = Math.max(...rows.map((r) => r.number)) || 1
         return figure(block, () => `<div class="bars">${rows.map((r) => `<span>${inline(r.name)}</span><div><i${r.name === highlight ? ' class="on"' : ''} style="--r:${(r.number / max).toFixed(4)}"></i><b>${esc(r.value)}</b>${r.note ? `<small>${inline(r.note)}</small>` : ''}</div>`).join('')}</div>`)
       },
@@ -221,7 +221,7 @@ function render(source) {
     for (const token of lex(chunk)) {
       const heading = token.type === 'heading' ? token.depth : 0
       if (heading === 1) fail(at, 'the page title comes from the frontmatter: use ## or lower here')
-      if (heading === 2 && !onSection) fail(at, 'a ## heading cannot sit inside a block: use ### or lower')
+      if ((heading === 2 && !onSection) || (!heading && holdsSection(token))) fail(at, 'a ## heading cannot sit inside a block, a list or a quote: use ### or lower')
       if (heading === 2) onSection(inline(token.text))
       else sink(heading ? `<h${heading}>${inline(token.text)}</h${heading}>` : body.parser([token]))
       sink(flushNotes())
@@ -244,6 +244,8 @@ function render(source) {
 
   const title = inline(meta.title)
   const summary = meta.summary ? inline(meta.summary) : ''
+  const headerNotes = flushNotes()
+  const tabTitle = title.replace(/<a class="ref"[\s\S]*?<\/a>|<small>[\s\S]*?<\/small>|<[^>]+>/g, '')
   const lead = []
   const sections = []
   walk(
@@ -256,6 +258,8 @@ function render(source) {
     (html) => html && (sections.at(-1)?.out ?? lead).push(html),
   )
 
+  for (const [id, note] of notes) if (!note.number) fail(note.line, `note [^${id}] is cited only inside raw HTML, where it is not read`)
+
   const contents = sections.length
     ? `<nav class="toc" aria-labelledby="toc"><b id="toc">${words.contents}</b><ol>${sections.map((s) => `<li><a href="#${s.id}">${s.plain}</a></li>`).join('')}</ol></nav>`
     : ''
@@ -263,11 +267,11 @@ function render(source) {
   const google = `${GOOGLE}family=${words.sans.replaceAll(' ', '+')}:wght@400;500;700&family=${words.serif.replaceAll(' ', '+')}:wght@700&display=swap`
 
   return `<!doctype html>
-<html lang="${meta.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(meta.title)}</title>
+<html lang="${meta.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${tabTitle}</title>
 <link rel="stylesheet" href="${google.replaceAll('&', '&amp;')}">
 <style>:root{--sans:"${words.sans}",${words.sansFallback};--serif:"${words.serif}",${words.serifFallback}}
 ${read('../theme/theme.css')}</style></head>
-<body><main class="page"><header><h1>${title}</h1>${summary ? `<p class="summary">${summary}</p>` : ''}</header>
+<body><main class="page"><header><h1>${title}</h1>${summary ? `<p class="summary">${summary}</p>` : ''}${headerNotes}</header>
 ${lead.length ? `<div class="lead">${lead.join('\n')}</div>` : ''}
 ${contents}
 <article>${article}</article></main>
@@ -279,28 +283,36 @@ function frontmatter(lines) {
   const end = lines[0] === '---' ? lines.indexOf('---', 1) : -1
   if (end === -1) fail(1, 'start the file with frontmatter: ---, title: and lang:, then ---')
   const meta = {}
+  const lineOf = {}
   lines.slice(1, end).forEach((line, i) => {
     if (!line.trim()) return
     const m = /^(\w+):\s*(.*?)\s*$/.exec(line)
     if (!m || !['title', 'summary', 'lang'].includes(m[1])) fail(i + 2, `the frontmatter takes title, summary and lang, not "${line}"`)
+    lineOf[m[1]] = i + 2
     meta[m[1]] = m[2].replace(/^(["'])(.*)\1$/, '$2')
     if (m[1] === 'lang' && !Object.hasOwn(LANGS, meta.lang)) fail(i + 2, `lang must be ${Object.keys(LANGS).join(', ')}, not "${meta.lang}"`)
   })
   for (const key of ['title', 'lang']) if (!meta[key]) fail(1, `the frontmatter needs ${key}:`)
-  return { meta, start: end + 1 }
+  return { meta, lineOf, start: end + 1 }
 }
 
 // takes the footnote definitions out of the lines and checks every citation
-function takeNotes(lines, base) {
+function takeNotes(lines, base, front) {
   const notes = new Map()
   const cited = new Map()
+  const scan = (line, at) => {
+    const prose = line.replace(/(`+)[\s\S]*?\1/g, '')
+    if (/:estimate(?!\[(?:[^[\]]|\[[^\]]*\])+\])/.test(prose)) fail(at, 'write an estimate as :estimate[text] on one line')
+    for (const [, id] of prose.matchAll(/\[\^([^\]\s]+)\]/g)) if (!cited.has(id)) cited.set(id, at)
+  }
+  for (const [text, line] of front) scan(text, line)
   let last = null
   eachLine(lines, (line, i, inCode) => {
     if (inCode) {
       last = null
       return
     }
-    const m = /^\[\^([^\]\s]+)\]:\s*(.*)$/.exec(line)
+    const m = /^ {0,3}\[\^([^\]\s]+)\]:\s*(.*)$/.exec(line)
     if (m) {
       if (notes.has(m[1])) fail(base + i, `note [^${m[1]}] is defined twice`)
       last = { text: m[2], line: base + i }
@@ -311,9 +323,7 @@ function takeNotes(lines, base) {
       lines[i] = ''
     } else {
       last = null
-      const prose = line.replace(/(`+)[\s\S]*?\1/g, '')
-      if (/:estimate(?!\[(?:[^[\]]|\[[^\]]*\])+\])/.test(prose)) fail(base + i, 'write an estimate as :estimate[text] on one line')
-      for (const [, id] of prose.matchAll(/\[\^([^\]\s]+)\]/g)) if (!cited.has(id)) cited.set(id, base + i)
+      scan(line, base + i)
     }
   })
   for (const [id, line] of cited) if (!notes.has(id)) fail(line, `note [^${id}] has no definition: add "[^${id}]: ..."`)
@@ -321,7 +331,11 @@ function takeNotes(lines, base) {
   return notes
 }
 
-const RAW = /^<(svg|div|figure|table|details|section|style)\b/i
+const RAW = /^(?:\s*<(svg)\b| {0,3}<(div|figure|table|details|section|style)\b)/i
+const INDENTED = /^(?:[\s>]|[-*+]\s|\d+[.)]\s)+:{3,}/
+
+const holdsSection = (token) =>
+  [...(token.tokens ?? []), ...(token.items ?? [])].some((child) => (child.type === 'heading' && child.depth <= 2) || holdsSection(child))
 
 // cuts lines into Markdown text, raw HTML and components
 function split(lines, base) {
@@ -342,6 +356,7 @@ function split(lines, base) {
       if (balance(raw.lines.join('\n'), raw.tag) <= 0) raw = null
       return
     }
+    if (!inCode && INDENTED.test(line)) fail(at, 'write ::: at the beginning of the line, outside lists and quotes')
     const colons = inCode ? null : /^(:{3,})(.*)$/.exec(line)
     if (block) {
       if (colons && colons[2].trim()) {
@@ -367,7 +382,7 @@ function split(lines, base) {
       nodes.push(block)
       return
     }
-    const tag = inCode ? null : RAW.exec(line)?.[1].toLowerCase()
+    const tag = inCode ? null : RAW.exec(line)?.slice(1).find(Boolean).toLowerCase()
     if (tag) {
       endText()
       const node = { type: 'raw', tag, line: at, lines: [line] }
@@ -432,6 +447,12 @@ function cells(block, min, max) {
   })
   if (!rows.length && !(block.name === 'decision' && block.title)) fail(block.line, `${block.name} has no rows`)
   return rows
+}
+
+function highlighted(block, names) {
+  const { highlight } = block.attrs
+  if (highlight !== undefined && !names.includes(highlight)) fail(block.line, `highlight "${highlight}" matches no row`)
+  return highlight
 }
 
 function table(token, cell, { pick = -1, recommended, className } = {}) {
@@ -509,8 +530,7 @@ function duration(ms, lang) {
 }
 
 function timeline(block, rows, inline, lang) {
-  const { highlight } = block.attrs
-  if (highlight !== undefined && !rows.some(({ row }) => row[0] === highlight)) fail(block.line, `highlight "${highlight}" matches no row`)
+  const highlight = highlighted(block, rows.map(({ row }) => row[0]))
   const events = rows.map(({ row: [when, text, detail], line }) => ({ when, text, detail, line, ...parseTime(when, line) }))
   events.forEach((event, i) => {
     const before = events[i - 1]

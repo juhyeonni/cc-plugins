@@ -122,6 +122,13 @@ test('bad syntax fails with its line number and writes nothing', () => {
     'section heading in a block': [':::details[A]\nx\n\n## B\n:::', 9, /##/],
     'unclosed svg': ['ok\n\n<svg>\n<text>', 8, /svg/],
     'unclosed estimate': ['About :estimate[24 a second.', 6, /estimate/],
+    'indented component': ['ok\n\n :::nope\nx\n :::', 8, /beginning of the line/],
+    'component in a list': ['- a\n\n  :::details[A]\n  x\n  :::', 8, /beginning of the line/],
+    'component after a list marker': ['- :::details[A]', 6, /beginning of the line/],
+    'component in a quote': ['> :::details[A]', 6, /beginning of the line/],
+    'indented closing': [':::details[A]\nx\n  :::', 8, /beginning of the line/],
+    'section heading in a quote': ['ok\n\n> ## A', 8, /##/],
+    'note cited only in raw HTML': ['<div>a[^x]</div>\n\n[^x]: Lost.', 8, /raw HTML/],
     'title as a heading': ['# Again', 6, /title/],
   }
   for (const [name, [body, line, message]] of Object.entries(cases)) {
@@ -230,4 +237,21 @@ test('bold ends at its asterisks when a particle follows punctuation', () => {
   assert.ok(html.includes('<strong>B안(아웃박스)</strong>은'))
   assert.match(html, /<strong>&quot;지금&quot;<\/strong>은/)
   assert.ok(html.includes('3 ** 2 ** 1'))
+})
+
+test('notes in the title and summary work, and a missing one names its line', () => {
+  const { html } = run('---\ntitle: Outage[^a]\nsummary: Short[^b]\nlang: en\n---\nText[^c]\n\n[^a]: One.\n[^b]: Two.\n [^c]: Three.')
+  assert.match(html, /<title>Outage<\/title>/)
+  assert.match(html.match(/<header>[\s\S]*?<\/header>/)[0], /id="n1"[\s\S]*One\.[\s\S]*id="n2"[\s\S]*Two\./)
+  assert.match(main(html), /id="n3"[\s\S]*Three\./)
+
+  const missing = run('---\ntitle: T\nsummary: Short[^b]\nlang: en\n---\nText.')
+  assert.match(missing.stderr, /:3: .*\[\^b\]/)
+  assert.equal(missing.html, null)
+})
+
+test('an indented SVG with a blank line stays unchanged, and indented code may hold colons', () => {
+  const svg = '  <svg viewBox="0 0 10 10">\n\n    <text>*a*</text>\n\n  </svg>'
+  assert.ok(page(svg).includes(svg))
+  assert.match(text(page('- a\n\n    ```md\n    :::bars\n    ```')), /:::bars/)
 })

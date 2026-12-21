@@ -12,7 +12,7 @@ lang: en
 
 ## Components
 
-`:::name[Title]{key="value"}` opens a block and `:::` closes it. A block around another needs more colons: `::::figure` around `:::details`. Rows are `- a | b | c`; write `\|` for a real bar. Titles, rows and attributes take inline Markdown but no HTML.
+`:::name[Title]{key="value"}` opens a block and `:::` closes it. A block around another needs more colons: `::::figure` around `:::details`. Colons start at the beginning of the line, never inside a list or a quote. Rows are `- a | b | c`; write `\|` for a real bar. Titles, rows, `note` and `source` take inline Markdown but no HTML; the other attributes are plain text.
 
 First screen: what the reader decides or learns. `label` replaces "Decision needed", for example with "Conclusion" or "Verdict".
 
