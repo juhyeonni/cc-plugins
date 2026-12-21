@@ -1,0 +1,21 @@
+{
+  "name": "press",
+  "displayName": "Press",
+  "version": "0.1.0",
+  "description": "Turn a session's result or a Markdown file into one HTML report, plan or review that reads fast and always looks the same. Claude writes Markdown with a few components and a script renders the page, so no output tokens go to CSS. The conclusion comes first, unverified claims are marked, and notes sit in the margin. Runs only when you ask for it; publishes an artifact only when you say so.",
+  "requirements": "Node.js 20+",
+  "author": {
+    "name": "Juhyeon Lee",
+    "email": "l.juhyeonni@gmail.com"
+  },
+  "homepage": "https://github.com/juhyeonni/cc-plugins/tree/main/plugins/press",
+  "license": "MIT",
+  "keywords": [
+    "report",
+    "plan",
+    "review",
+    "html",
+    "artifact",
+    "markdown"
+  ]
+}
