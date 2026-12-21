@@ -90,7 +90,7 @@ Pool size divided by *hold* time.
 
 :::sequence[Calls]{highlight="BEGIN"}
 - API | DB | BEGIN
-- DB | API | ok
+- DB | API | ok | reply
 - DB | DB | flush
 :::
 
@@ -159,6 +159,8 @@ test('bad syntax fails with its line number and writes nothing', () => {
     'flow that leads nowhere': [':::flow[A]\n- a\n- b | c | d\n:::', 8, /nowhere/],
     'sequence with one participant': [':::sequence[A]\n- a | a | x\n:::', 6, /participants/],
     'sequence without a message': [':::sequence[A]\n- a | b | \n:::', 7, /message/],
+    'sequence with an unknown kind': [':::sequence[A]\n- a | b | x | answer\n:::', 7, /reply/],
+    'sequence that replies to itself': [':::sequence[A]\n- a | b | x\n- b | b | y | reply\n:::', 8, /reply/],
     'tree that skips a level': [':::tree[A]\n- a\n    - b\n:::', 8, /level/],
     'tree with an odd indent': [':::tree[A]\n- a\n - b\n:::', 8, /two spaces/],
     'check of an unknown state': [':::checks[A]\n- ok | a\n:::', 7, /pass, fail, unknown/],
@@ -360,4 +362,24 @@ test('check states are written in the language of the page', () => {
   const body = ':::checks[A]\n- pass | a\n- fail | b\n- unknown | c\n:::'
   assert.match(text(page(body, 'ko')), /통과[\s\S]*실패[\s\S]*확인 못 함/)
   assert.match(text(page(body, 'ja')), /合格[\s\S]*不合格[\s\S]*未確認/)
+})
+
+test('a line says when its axis does not start at zero', () => {
+  const chart = (a, b) => page(`:::line[A]\n- a | ${a}\n- b | ${b}\n:::`)
+  assert.match(text(chart(95, 100)), /axis starts at 94/)
+  for (const [a, b] of [[0, 100], [40, 100], [-5, 5]]) assert.doesNotMatch(text(chart(a, b)), /axis starts/)
+})
+
+test('a line writes the year or the day its dates share once', () => {
+  const labels = (rows) => [...page(`:::line[A]\n${rows.map((x, i) => `- ${x} | ${i}`).join('\n')}\n:::`).match(/<div class="xs">.*?<\/figure>/s)[0].matchAll(/>([^<\n]+)</g)].map((m) => m[1])
+  assert.deepEqual(labels(['2026-12-01', '2026-12-09']), ['12-01', '12-09', '2026'])
+  assert.deepEqual(labels(['2026-12-08 14:02', '2026-12-08 15:00']), ['14:02', '15:00', '2026-12-08'])
+  assert.deepEqual(labels(['2026-12-01', '2027-01-09']), ['2026-12-01', '2027-01-09'])
+  assert.deepEqual(labels(['14:02', '15:00']), ['14:02', '15:00'])
+})
+
+test('a column of numbers aligns right by itself, and nothing else does', () => {
+  const html = page('| Name | Count | Share | Date | Left |\n|---|---|---|---|:--|\n| 1 | 1,200 | 4.5% | 2026-01-02 | 7 |\n| 2 | - | 12% | 2026-01-03 | 8 |')
+  const heads = [...html.matchAll(/<th([^>]*) scope="col">(\w+)/g)].map((m) => [m[2], /num/.test(m[1])])
+  assert.deepEqual(heads, [['Name', false], ['Count', true], ['Share', true], ['Date', false], ['Left', false]])
 })
