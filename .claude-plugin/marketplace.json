@@ -34,6 +34,12 @@
       "category": "development"
     },
     {
+      "name": "press",
+      "source": "./plugins/press",
+      "description": "Turn a session's result or a Markdown file into one HTML report, plan or review that reads fast and always looks the same. Claude writes Markdown with a few components and a script renders the page, so no output tokens go to CSS. The conclusion comes first, unverified claims are marked, and notes sit in the margin. Runs only when you ask for it; publishes an artifact only when you say so.",
+      "category": "deliverables"
+    },
+    {
       "name": "side",
       "source": "./plugins/side",
       "description": "Side questions about the session, in separate threads in a pane that stays open. Each question forks the main session's context, so you can ask about the work without adding anything to the main conversation. Like /btw, with separate threads and a pane that stays open.",
