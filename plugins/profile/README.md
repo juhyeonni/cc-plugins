@@ -13,7 +13,13 @@ ccm research -c      continue the last conversation under it
 ccm -p "..."         any other arguments go to the `minimal` profile
 ```
 
-In a session, `/profile:profile` shows the profiles, suggests one for the task, gives the command to switch, and edits them. Claude also uses it when the task needs a tool that the current profile leaves out.
+In a session, `/profiles` opens a pane with every profile. There you can:
+
+- turn plugins and MCP servers on and off; each press saves the file, and it applies from the next start
+- create a profile as a copy of the selected one
+- copy the command that continues this conversation under another profile, to run after `/exit`
+
+The pane does not edit descriptions or tools, and it does not delete profiles. Do that in the file.
 
 ## Profiles
 
@@ -31,7 +37,11 @@ One file each, `~/.claude/profiles/<name>.json`. Create `minimal.json` first; it
 
 A key you leave out is not restricted, so `{}` is plain Claude Code. `mcpServers` adds server definitions for this profile alone. Kept MCP servers load on demand. claude.ai connectors cannot be picked by name: leave out `mcp` and `mcpServers` to have them.
 
-Keep `profile@juhyeonni` in every profile, or the skill is off there.
+- Take plugin ids from `claude plugin list` and server names from `claude mcp list`.
+- In `tools`, leave in what the kept plugins call, and `ToolSearch` when there are MCP servers.
+- Never put a secret in `mcpServers`.
+- Do not name a profile after a word that could start a prompt: `ccm <word>` reads it as the profile.
+- Keep `profile@juhyeonni` in every profile, or the pane is off there.
 
 ## Install
 

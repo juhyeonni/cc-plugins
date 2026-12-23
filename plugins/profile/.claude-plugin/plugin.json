@@ -1,9 +1,10 @@
 {
   "name": "profile",
   "displayName": "Profile",
-  "version": "0.1.0",
-  "description": "Start Claude Code with a named profile: which plugins, MCP servers, tools and skills load. `ccm` picks a profile at launch, and `ccm <name> -c` continues the last conversation under another one. The skill lets Claude suggest the profile that fits the task, give you the command to switch, and write or edit profiles.",
-  "requirements": "zsh, Node.js, fzf (for the picker)",
+  "version": "0.2.0",
+  "description": "Start Claude Code with a named profile: which plugins, MCP servers, tools and skills load. `ccm` picks a profile at launch, and `ccm <name> -c` continues the last conversation under another one. `/profiles` opens a pane to see, edit and create profiles and copy the switch command.",
+  "requirements": "zsh, Node.js, fzf (for the picker), Claude Code with mods (for the pane)",
+  "types": "./types/index.d.ts",
   "author": {
     "name": "Juhyeon Lee",
     "email": "l.juhyeonni@gmail.com"

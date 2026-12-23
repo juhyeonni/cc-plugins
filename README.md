@@ -49,7 +49,7 @@ See each plugin's own README for details, setup, and usage.
 |---|---|---|---|---|
 | [baton](plugins/baton/) | Pass the work on cleanly between Claude sessions. | Claude Code with mods | 0.4.0 | `/plugin install baton@juhyeonni` |
 | [cloud-session](plugins/cloud-session/) | Drive a Claude Code cloud session from your local session: create it with a task, send follow-ups, wait for its next reply, question or permission prompt without polling, answer with the choice you give, and read its result. | Claude Code CLI 2.1.333+ / Claude in Chrome / gh CLI | 0.1.0 | `/plugin install cloud-session@juhyeonni` |
-| [profile](plugins/profile/) | Start Claude Code with a named profile: which plugins, MCP servers, tools and skills load. | zsh, Node.js, fzf (for the picker) | 0.1.0 | `/plugin install profile@juhyeonni` |
+| [profile](plugins/profile/) | Start Claude Code with a named profile: which plugins, MCP servers, tools and skills load. | zsh, Node.js, fzf (for the picker), Claude Code with mods (for the pane) | 0.2.0 | `/plugin install profile@juhyeonni` |
 | [side](plugins/side/) | Side questions about the session, in separate threads in a pane that stays open. | Claude Code with mods | 0.2.1 | `/plugin install side@juhyeonni` |
 | [unamean](plugins/unamean/) | Check that Claude reads your request the way you mean it. | — | 0.1.0 | `/plugin install unamean@juhyeonni` |
 
