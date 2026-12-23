@@ -85,7 +85,6 @@ test('a toggle rewrites the list and keeps the other keys', async ($, on) => {
   expect(w.json('minimal')).toEqual({ description: 'Daily', plugins: ['a@m', 'off@m'], settings: { x: 1 } })
   await ui.press({ key: 'plugins-a@m' })
   expect(w.json('minimal').plugins).toEqual(['off@m'])
-  await ui.press({ key: 'more-plugins' })
   expect(await ui.find({ key: 'plugins-a@m' })).toBeDefined()
   expect(w.toasts.length).toBe(2)
   await ui.unmount()
@@ -176,4 +175,29 @@ test('switch opens the pane when the dialog cannot hold every profile', async ($
   const w = world(on, more)
   await runSwitch($)
   expect(w.opened.length).toBe(1)
+})
+
+test('what is on comes first, what is off is grouped by source', async ($, on) => {
+  world(on, {
+    '/h/.claude/settings.json': JSON.stringify({
+      enabledPlugins: { 'z@m': false, 'b@other': false, 'c@m': false, 'k@other': true, 'a@m': true },
+    }),
+    [`${DIR}/minimal.json`]: JSON.stringify({ plugins: ['k@other', 'a@m'] }),
+  })
+  const ui = await open($)
+  const rows = async () =>
+    (await ui.findAll({ type: 'Button' })).map((b: any) => b.key).filter((k: string) => k.startsWith('plugins-'))
+  expect(await rows()).toEqual(['plugins-a@m', 'plugins-k@other'])
+
+  await ui.press({ key: 'more-plugins' })
+  const laid = ['plugins-a@m', 'plugins-k@other', 'plugins-c@m', 'plugins-z@m', 'plugins-b@other']
+  expect(await rows()).toEqual(laid)
+
+  await ui.press({ key: 'plugins-a@m' })
+  await ui.press({ key: 'plugins-b@other' })
+  expect(await rows()).toEqual(laid)
+
+  await ui.press({ key: 'more-plugins' })
+  expect(await rows()).toEqual(['plugins-b@other', 'plugins-k@other'])
+  await ui.unmount()
 })

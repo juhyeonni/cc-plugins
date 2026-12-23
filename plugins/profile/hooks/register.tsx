@@ -18,11 +18,11 @@ const EMPTY: Board = {
   enabled: [],
   servers: [],
   notice: '',
-  touched: [],
+  touched: {},
   expanded: [],
 }
 
-const board = atom({ plugin: 'profile', key: 'board' } as const, EMPTY, { shape: 'board-2' })
+const board = atom({ plugin: 'profile', key: 'board' } as const, EMPTY, { shape: 'board-3' })
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -132,8 +132,12 @@ const edit = async ($: EngineInterface, name: string, change: (json: Json) => Js
 const rowOf = (key: ListKey, id: string) => `${key}-${id}`
 
 const toggle = async ($: EngineInterface, name: string, key: ListKey, id: string) => {
-  // A row that was just turned off stays in sight, so the press can be undone.
-  await update($, board, b => ({ ...b, touched: [...b.touched.filter(x => x !== rowOf(key, id)), rowOf(key, id)] }))
+  // A pressed row keeps its place, so the press can be undone.
+  await update($, board, b => {
+    const isOn = b.profiles.find(p => p.name === name)?.[key]?.includes(id) ?? false
+
+    return { ...b, touched: { [rowOf(key, id)]: isOn, ...b.touched } }
+  })
   await edit($, name, json => {
     const list = strings(json[key]) ?? []
 
@@ -142,13 +146,20 @@ const toggle = async ($: EngineInterface, name: string, key: ListKey, id: string
 }
 
 const select = async ($: EngineInterface, name: string) => {
-  await update($, board, b => ({ ...b, touched: [] }))
+  await update($, board, b => ({ ...b, touched: {} }))
   await load($, '', name)
 }
+
+const nameOf = (id: string) => id.split('@')[0] ?? id
+
+const sourceOf = (id: string) => id.split('@')[1] ?? ''
+
+const byName = (a: string, b: string) => nameOf(a).localeCompare(nameOf(b))
 
 const expand = ($: EngineInterface, key: ListKey) =>
   update($, board, b => ({
     ...b,
+    touched: Object.fromEntries(Object.entries(b.touched).filter(([row]) => !row.startsWith(`${key}-`))),
     expanded: b.expanded.includes(key) ? b.expanded.filter(k => k !== key) : [...b.expanded, key],
   }))
 
@@ -230,7 +241,7 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'profiles' }, async ($, e) => {
-    await update($, board, b => ({ ...b, touched: [], expanded: [] }))
+    await update($, board, b => ({ ...b, touched: {}, expanded: [] }))
     await load($)
 
     return e.args.trim() === 'switch' ? askSwitch($) : openPane($)
@@ -248,11 +259,25 @@ export const register: Register = on => {
       const isStrict = key === 'mcp' && p.ownServers.length > 0
       const isExpanded = b.expanded.includes(key)
       const ids = [...known, ...(kept ?? []).filter(id => !known.includes(id))]
-      const shown = ids.filter(id => isExpanded || kept?.includes(id) || b.touched.includes(rowOf(key, id)))
-      const hidden = ids.length - shown.length
+      const isOnTop = (id: string) => b.touched[rowOf(key, id)] ?? kept?.includes(id) ?? false
+      const onTop = ids.filter(isOnTop).sort(byName)
+      const rest = ids.filter(id => !isOnTop(id)).sort(byName)
+      const sources = [...new Set(rest.map(sourceOf))].sort()
+
+      const row = (id: string, source: string) => (
+        <Button
+          key={rowOf(key, id)}
+          plain
+          dimColor={!kept?.includes(id)}
+          onPress={() => void toggle($, p.name, key, id)}
+        >
+          {`${kept?.includes(id) ? '[x]' : '[ ]'} ${nameOf(id)}`}
+          <Text dimColor>{`${source && ` @${source}`}${known.includes(id) ? '' : ' (not configured)'}`}</Text>
+        </Button>
+      )
 
       return (
-        <Box key={`section-${key}`} flexDirection="column">
+        <Box key={`section-${key}`} flexDirection="column" flexShrink={0}>
           <Box flexDirection="row" columnGap={2}>
             <Text bold>{title}</Text>
             {kept && <Text dimColor>{`${kept.length}/${ids.length}`}</Text>}
@@ -263,26 +288,21 @@ export const register: Register = on => {
             )}
           </Box>
           {!kept && <Text dimColor>{isStrict ? "Only this profile's own servers" : 'Not limited'}</Text>}
-          {kept &&
-            shown.map(id => (
-              <Button
-                key={rowOf(key, id)}
-                plain
-                dimColor={!kept.includes(id)}
-                onPress={() => void toggle($, p.name, key, id)}
-              >
-                {`${kept.includes(id) ? '[x]' : '[ ]'} ${id.split('@')[0]}`}
-                <Text dimColor>
-                  {`${id.includes('@') ? ` @${id.split('@')[1]}` : ''}${known.includes(id) ? '' : ' (not configured)'}`}
-                </Text>
-              </Button>
-            ))}
-          {kept && (hidden > 0 || isExpanded) && (
+          {kept && onTop.map(id => row(id, sourceOf(id)))}
+          {key === 'mcp' && isStrict && <Text dimColor>Own: {p.ownServers.join(', ')}</Text>}
+          {kept && rest.length > 0 && (
             <Button key={`more-${key}`} plain dimColor onPress={() => void expand($, key)}>
-              {isExpanded ? 'show less' : `show ${hidden} more`}
+              {isExpanded ? `hide ${rest.length} off` : `show ${rest.length} off`}
             </Button>
           )}
-          {key === 'mcp' && isStrict && <Text dimColor>Own: {p.ownServers.join(', ')}</Text>}
+          {kept &&
+            isExpanded &&
+            sources.map(source => (
+              <Box key={`off-${key}-${source}`} flexDirection="column" marginTop={1}>
+                {source !== '' && <Text bold>{source}</Text>}
+                {rest.filter(id => sourceOf(id) === source).map(id => row(id, ''))}
+              </Box>
+            ))}
         </Box>
       )
     }
