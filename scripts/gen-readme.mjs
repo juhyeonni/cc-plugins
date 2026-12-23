@@ -36,9 +36,23 @@ export function readManifests(pluginsDir) {
 // only plugins the marketplace lists; an unlisted folder stays out
 export function listedPlugins(marketplace, manifests) {
   const entries = new Map((marketplace.plugins ?? []).map((p) => [p.name, p]))
-  return manifests
+  const local = manifests
     .filter((m) => entries.has(m.name))
     .map((m) => ({ ...m, category: entries.get(m.name).category }))
+  const external = [...entries.values()].filter((e) => e.source?.source === 'github').map(externalPlugin)
+  return [...local, ...external].sort((a, b) => (a.name < b.name ? -1 : 1))
+}
+
+// a plugin kept in its own GitHub repository: its manifest is there, so the entry is all we know
+function externalPlugin(entry) {
+  return {
+    name: entry.name,
+    description: entry.description ?? '',
+    requirements: 'See its README',
+    version: '',
+    category: entry.category,
+    url: `https://github.com/${entry.source.repo}`,
+  }
 }
 
 // refresh listed entries (keeping extra fields); never adds an entry
@@ -49,7 +63,7 @@ export function syncMarketplace(marketplace, listed) {
     plugins: listed.map((p) => ({
       ...previous.get(p.name),
       name: p.name,
-      source: `./plugins/${p.dir}`,
+      source: p.url ? previous.get(p.name).source : `./plugins/${p.dir}`,
       description: p.description,
     })),
   }
@@ -71,7 +85,7 @@ export function readmeBlock(marketplaceName, listed) {
   }
   const header = '| Plugin | Description | Requirements | Version | Install |\n|---|---|---|---|---|'
   const row = (p) =>
-    `| [${p.name}](plugins/${p.dir}/) | ${cell(firstSentence(p.description))} | ${cell(p.requirements)} | ${p.version || '—'} | \`/plugin install ${p.name}@${marketplaceName}\` |`
+    `| [${p.name}](${p.url ?? `plugins/${p.dir}/`}) | ${cell(firstSentence(p.description))} | ${cell(p.requirements)} | ${p.version || '—'} | \`/plugin install ${p.name}@${marketplaceName}\` |`
   const sections = Object.entries(CATEGORIES)
     .map(([category, title]) => ({ title, plugins: listed.filter((p) => p.category === category) }))
     .filter((s) => s.plugins.length > 0)

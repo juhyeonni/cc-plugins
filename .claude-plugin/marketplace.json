@@ -10,6 +10,15 @@
   },
   "plugins": [
     {
+      "name": "apple-design",
+      "source": {
+        "source": "github",
+        "repo": "juhyeonni/apple-design-lint"
+      },
+      "description": "Build app interfaces that follow Apple's design guidance in any frontend, and check the code with a fast lint. A skill gives Claude the guide, the design tokens and the order of work; the apple-design-lint command finds small text, low contrast, small touch targets, unlabeled icon buttons and more in web, React Native, SwiftUI and Flutter code.",
+      "category": "development"
+    },
+    {
       "name": "baton",
       "source": "./plugins/baton",
       "description": "Pass the work on cleanly between Claude sessions. /baton:handoff writes a short, human-readable handoff document (state, decisions and why, failed attempts, next steps); /baton:pickup reads the latest one in a new session, checks it against the repo and continues (pickup pop also deletes it); /baton:relay does both in one step, clearing the conversation in between; /baton:clear deletes handoff files; a mod pins a status line suggesting a relay once the context window is 70% full.",

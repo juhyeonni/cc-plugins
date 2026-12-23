@@ -43,6 +43,21 @@ test('fixture: a missing or unknown category throws and names the plugin', () =>
   }
 })
 
+test('fixture: a plugin in its own repository keeps its entry and links there', () => {
+  const external = {
+    name: 'z',
+    source: { source: 'github', repo: 'o/z' },
+    description: 'z does x. More.',
+    category: 'development',
+  }
+  const m = { name: 'mk', plugins: [external, { name: 'a', category: 'development' }] }
+  const listed = listedPlugins(m, [man('a')])
+  assert.deepEqual(syncMarketplace(m, listed).plugins.find((p) => p.name === 'z'), external)
+  const block = readmeBlock(m.name, listed)
+  assert.ok(block.includes('| [z](https://github.com/o/z) | z does x. | See its README | — | `/plugin install z@mk` |'), block)
+  assert.ok(block.indexOf('[a]') < block.indexOf('[z]'))
+})
+
 const m = JSON.parse(read('.claude-plugin/marketplace.json'))
 const listed = listedPlugins(m, readManifests(join(ROOT, 'plugins')))
 
