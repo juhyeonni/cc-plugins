@@ -33,6 +33,7 @@ See each plugin's own README for details, setup, and usage.
 
 | Plugin | Description | Requirements | Version | Install |
 |---|---|---|---|---|
+| [apple-design](https://github.com/juhyeonni/apple-design-lint) | Build app interfaces that follow Apple's design guidance in any frontend, and check the code with a fast lint. | See its README | — | `/plugin install apple-design@juhyeonni` |
 | [macro-loop](plugins/macro-loop/) | A regular routine for AI-assisted development on GitHub Issues: triage, grill, spec, implement, open a PR, and verify in a fresh context. | GitHub / gh CLI / Claude Code 2.1.287+ for the band | 0.18.0 | `/plugin install macro-loop@juhyeonni` |
 
 ### Deliverables — output that goes to a reader or viewer
@@ -59,6 +60,8 @@ See each plugin's own README for details, setup, and usage.
   plugins that `.claude-plugin/marketplace.json` lists: list a new plugin there
   with a `category` (`development`, `deliverables` or `session`), then run it after
   adding a plugin or bumping a version.
+- A plugin with its own repository is listed with a `github` source instead of a
+  folder here. Its version and releases live in that repository.
 - Bump a plugin's `version` once per milestone, in a release PR on
   `release/<plugin>-<version>`, after the milestone's other PRs merge, and run
   `scripts/gen-readme.mjs` in that PR. Installs pick up a change only when the
