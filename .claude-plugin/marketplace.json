@@ -44,6 +44,12 @@
       "source": "./plugins/side",
       "description": "Side questions about the session, in separate threads in a pane that stays open. Each question forks the main session's context, so you can ask about the work without adding anything to the main conversation. Like /btw, with separate threads and a pane that stays open.",
       "category": "session"
+    },
+    {
+      "name": "unamean",
+      "source": "./plugins/unamean",
+      "description": "Check that Claude reads your request the way you mean it. Type /unamean:unamean before a request: Claude says what it understood in one sentence and carries on, or asks one question when the request could mean different things. Runs only as a command.",
+      "category": "session"
     }
   ]
 }
