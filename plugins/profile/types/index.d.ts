@@ -7,6 +7,7 @@ export type Profile = {
   ownServers: string[]
   tools?: string[]
 }
+export type ListKey = 'plugins' | 'mcp'
 export type Board = {
   current: string
   selected: string
@@ -15,6 +16,8 @@ export type Board = {
   enabled: string[]
   servers: string[]
   notice: string
+  touched: string[]
+  expanded: ListKey[]
 }
 
 declare module 'claude-code' {

@@ -27,6 +27,8 @@ const world = (on: any, extra: Record<string, string> = {}) => {
   }
   const versions: Record<string, number> = {}
   const copied: string[] = []
+  const toasts: string[] = []
+  const opened: any[] = []
   const versionOf = (path: string) => (path in files ? (versions[path] ?? 1) : 0)
 
   mock.env(on, { HOME: '/h', CLAUDE_CONFIG_DIR: '/cfg', CCM_PROFILE: 'minimal' })
@@ -49,14 +51,23 @@ const world = (on: any, extra: Record<string, string> = {}) => {
     return { value: { isSet: true, version: version + 1 } }
   })
   on('session.id', () => ({ value: 'sid' }))
-  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.open', (_: unknown, e: any) => {
+    opened.push(e)
+
+    return { value: { isPlaced: true } }
+  })
+  on('ui.toast', (_: unknown, e: any) => {
+    toasts.push(e.text)
+
+    return { value: undefined }
+  })
   on('ui.copy', (_: unknown, e: any) => {
     copied.push(e.text)
 
     return { value: { isCopied: true } }
   })
 
-  return { copied, json: (name: string) => JSON.parse(files[`${DIR}/${name}.json`]!) }
+  return { copied, toasts, opened, json: (name: string) => JSON.parse(files[`${DIR}/${name}.json`]!) }
 }
 
 const open = async ($: any) => {
@@ -68,10 +79,15 @@ const open = async ($: any) => {
 test('a toggle rewrites the list and keeps the other keys', async ($, on) => {
   const w = world(on)
   const ui = await open($)
+  expect(await ui.find({ key: 'plugins-off@m' })).toBeUndefined()
+  await ui.press({ key: 'more-plugins' })
   await ui.press({ key: 'plugins-off@m' })
   expect(w.json('minimal')).toEqual({ description: 'Daily', plugins: ['a@m', 'off@m'], settings: { x: 1 } })
   await ui.press({ key: 'plugins-a@m' })
   expect(w.json('minimal').plugins).toEqual(['off@m'])
+  await ui.press({ key: 'more-plugins' })
+  expect(await ui.find({ key: 'plugins-a@m' })).toBeDefined()
+  expect(w.toasts.length).toBe(2)
   await ui.unmount()
 })
 
@@ -112,4 +128,52 @@ test('a profile with broken JSON shows the error and no controls', async ($, on)
   expect(await ui.find({ type: 'Text', text: /Cannot read it/ })).toBeDefined()
   expect(await ui.find({ key: 'choose-plugins' })).toBeUndefined()
   await ui.unmount()
+})
+
+test('it opens over the whole window and draws there', async ($, on) => {
+  const w = world(on)
+  await $.command.run({ command: 'profiles', args: '' } as never)
+  expect(w.opened[0]).toMatchObject({ placement: 'full', closeOnEscape: true })
+
+  const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 180, placement: 'full' } })
+  expect(await ui.find({ key: 'plugins-a@m' })).toBeDefined()
+  await ui.unmount()
+})
+
+const ask = (on: any, reply: (options: string[]) => string) => {
+  const offered: string[][] = []
+  on('tool.call', { tool: 'AskUserQuestion' }, (_: unknown, e: any) => {
+    const [q] = e.questions
+    const labels = q.options.map((o: any) => o.label)
+    offered.push(labels)
+
+    return { result: { questions: e.questions, answers: { [q.question]: reply(labels) } } }
+  })
+
+  return offered
+}
+
+const runSwitch = ($: any) => $.command.run({ command: 'profiles', args: 'switch' })
+
+test('switch asks and copies the command of the profile picked', async ($, on) => {
+  const w = world(on)
+  const offered = ask(on, labels => labels.find(l => l.startsWith('open'))!)
+  await runSwitch($)
+  expect(offered[0]).toEqual(['minimal (current): Daily', 'open'])
+  expect(w.copied).toEqual(['ccm open -r sid'])
+  expect(w.opened).toEqual([])
+})
+
+test('switch to the current profile copies nothing', async ($, on) => {
+  const w = world(on)
+  ask(on, labels => labels[0]!)
+  await runSwitch($)
+  expect(w.copied).toEqual([])
+})
+
+test('switch opens the pane when the dialog cannot hold every profile', async ($, on) => {
+  const more = Object.fromEntries(['p1', 'p2', 'p3', 'p4'].map(n => [`${DIR}/${n}.json`, '{}']))
+  const w = world(on, more)
+  await runSwitch($)
+  expect(w.opened.length).toBe(1)
 })
