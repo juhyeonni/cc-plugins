@@ -13,7 +13,15 @@ ccm research -c      continue the last conversation under it
 ccm -p "..."         any other arguments go to the `minimal` profile
 ```
 
-In a session, `/profile:profile` shows the profiles, suggests one for the task, gives the command to switch, and edits them. Claude also uses it when the task needs a tool that the current profile leaves out.
+In a session, `/profiles` opens a pane with every profile. There you can:
+
+- turn plugins and MCP servers on and off; each press saves the file, and it applies from the next start
+- create a profile as a copy of the selected one
+- copy the command that continues this conversation under another profile, to run after `/exit`
+
+The pane shows the tools but does not edit them, and it does not delete profiles.
+
+`/profile:profile` asks Claude instead. It shows the profiles, suggests one for the task, gives the command to switch, and edits them. Claude also uses it when the task needs a tool that the current profile leaves out.
 
 ## Profiles
 

@@ -5,7 +5,7 @@ description: Choose, switch, create or edit a ccm profile, the named set of plug
 
 # Profile
 
-A profile is `~/.claude/profiles/<name>.json`. `ccm <name>` starts Claude Code with it. A session's profile is fixed at launch, so switching means restarting on the same conversation.
+A profile is `~/.claude/profiles/<name>.json`. `ccm <name>` starts Claude Code with it. A session's profile is fixed at launch, so switching means restarting on the same conversation. The person can also see, edit and create profiles by hand in the pane that `/profiles` opens.
 
 ## Look first
 
