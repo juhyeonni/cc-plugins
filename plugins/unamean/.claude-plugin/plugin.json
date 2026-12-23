@@ -1,0 +1,19 @@
+{
+  "name": "unamean",
+  "displayName": "Unamean",
+  "version": "0.1.0",
+  "description": "Check that Claude reads your request the way you mean it. Type /unamean:unamean before a request: Claude says what it understood in one sentence and carries on, or asks one question when the request could mean different things. Runs only as a command.",
+  "requirements": "—",
+  "author": {
+    "name": "Juhyeon Lee",
+    "email": "l.juhyeonni@gmail.com"
+  },
+  "homepage": "https://github.com/juhyeonni/cc-plugins/tree/main/plugins/unamean",
+  "license": "MIT",
+  "keywords": [
+    "intent",
+    "clarification",
+    "ambiguity",
+    "communication"
+  ]
+}
