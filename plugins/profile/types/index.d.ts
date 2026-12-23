@@ -16,7 +16,8 @@ export type Board = {
   enabled: string[]
   servers: string[]
   notice: string
-  touched: string[]
+  /** Rows pressed since the list was laid out, each with whether it was on before. */
+  touched: Record<string, boolean>
   expanded: ListKey[]
 }
 
