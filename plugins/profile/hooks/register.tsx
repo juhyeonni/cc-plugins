@@ -1,16 +1,28 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderSurface } from 'claude-code'
 
-import type { Board, Profile } from '../types'
+import type { Board, ListKey, Profile } from '../types'
 
 type Json = Record<string, unknown>
-type ListKey = 'plugins' | 'mcp'
 
 const PANE = 'profiles'
 const NAME = /^[a-z0-9][a-z0-9_-]*$/
-const EMPTY: Board = { current: '', selected: '', profiles: [], plugins: [], enabled: [], servers: [], notice: '' }
+const LIST_WIDTH = 28
+const FULL_WIDTH = 124
+const MAX_OPTIONS = 4
+const EMPTY: Board = {
+  current: '',
+  selected: '',
+  profiles: [],
+  plugins: [],
+  enabled: [],
+  servers: [],
+  notice: '',
+  touched: [],
+  expanded: [],
+}
 
-const board = atom({ plugin: 'profile', key: 'board' } as const, EMPTY, { shape: 'board-1' })
+const board = atom({ plugin: 'profile', key: 'board' } as const, EMPTY, { shape: 'board-2' })
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -91,6 +103,7 @@ const load = async ($: EngineInterface, notice = '', select?: string) => {
     const selected = [select ?? b.selected, current].find(has) ?? profiles[0]?.name ?? ''
 
     return {
+      ...b,
       current,
       selected,
       profiles,
@@ -109,18 +122,35 @@ const edit = async ($: EngineInterface, name: string, change: (json: Json) => Js
     if (version === undefined) throw new Error('the file has no version to check against')
     const next = change(parse(await $.fs.read(path)))
     const { isSet } = await $.fs.write(path, `${JSON.stringify(next, null, 2)}\n`, { ifVersion: version })
-    await load($, isSet ? `Saved ${name}. It applies from the next start.` : `${name} changed on disk. Try again.`)
+    await load($, isSet ? '' : `${name} changed on disk. Try again.`)
+    if (isSet) $.ui.toast(`Saved ${name}. It applies from the next start.`)
   } catch (error) {
     await load($, `Not saved: ${message(error)}`)
   }
 }
 
-const toggle = ($: EngineInterface, name: string, key: ListKey, id: string) =>
-  edit($, name, json => {
+const rowOf = (key: ListKey, id: string) => `${key}-${id}`
+
+const toggle = async ($: EngineInterface, name: string, key: ListKey, id: string) => {
+  // A row that was just turned off stays in sight, so the press can be undone.
+  await update($, board, b => ({ ...b, touched: [...b.touched.filter(x => x !== rowOf(key, id)), rowOf(key, id)] }))
+  await edit($, name, json => {
     const list = strings(json[key]) ?? []
 
     return { ...json, [key]: list.includes(id) ? list.filter(x => x !== id) : [...list, id] }
   })
+}
+
+const select = async ($: EngineInterface, name: string) => {
+  await update($, board, b => ({ ...b, touched: [] }))
+  await load($, '', name)
+}
+
+const expand = ($: EngineInterface, key: ListKey) =>
+  update($, board, b => ({
+    ...b,
+    expanded: b.expanded.includes(key) ? b.expanded.filter(k => k !== key) : [...b.expanded, key],
+  }))
 
 const startList = ($: EngineInterface, name: string, key: ListKey, list: string[]) =>
   edit($, name, json => ({ ...json, [key]: list }))
@@ -134,51 +164,98 @@ const create = async ($: EngineInterface, from: string, text: string) => {
     const json = from ? parse(await $.fs.read(await pathOf($, from))) : {}
     const { isSet } = await $.fs.write(await pathOf($, name), `${JSON.stringify(json, null, 2)}\n`, { ifVersion: 0 })
     if (!isSet) return load($, `${name} already exists.`)
-    await load($, from ? `Created ${name} from ${from}.` : `Created ${name}.`, name)
+    await select($, name)
+    $.ui.toast(from ? `Created ${name} from ${from}.` : `Created ${name}.`)
   } catch (error) {
     await load($, `Not created: ${message(error)}`)
   }
 }
 
-const copySwitch = async ($: EngineInterface, name: string, surface: RenderSurface) => {
+const copySwitch = async ($: EngineInterface, name: string, surface?: RenderSurface) => {
   const command = `ccm ${name} -r ${await $.session.id()}`
   const { isCopied } = await $.ui.copy({ text: command, surface })
-  const notice = `${isCopied ? 'Copied' : 'Could not copy'}: ${command}\nRun it after /exit, in the same directory.`
-  await update($, board, b => ({ ...b, notice }))
+
+  return `${isCopied ? 'Copied' : 'Could not copy'}: ${command}\nRun it after /exit, in the same directory.`
+}
+
+const openPane = async ($: EngineInterface) => {
+  const { isPlaced } = await $.ui.open({
+    id: PANE,
+    title: 'Profiles',
+    focus: true,
+    closeOnEscape: true,
+    placement: 'full',
+  })
+
+  return { text: isPlaced ? 'Profiles pane opened.' : 'Profiles pane could not be placed.' }
+}
+
+const labelOf = (p: Profile, current: string) => {
+  const name = p.name === current ? `${p.name} (current)` : p.name
+
+  return p.description ? `${name}: ${p.description}` : name
+}
+
+const askSwitch = async ($: EngineInterface) => {
+  const { profiles, current } = await read($, board)
+  const usable = profiles.filter(p => !p.error)
+  const others = usable.filter(p => p.name !== current)
+  if (others.length === 0) return { text: 'There is no other profile. Create one with /profiles.' }
+  if (others.length > MAX_OPTIONS) return openPane($)
+
+  // The dialog pads a single option with Yes and No, so the current profile joins it.
+  const offered = others.length === 1 ? usable : others
+  const options = offered.map(p => labelOf(p, current))
+  const answer = await $.ui
+    .ask('Which profile should this conversation continue under?', { header: 'Profile', options: options.length > 1 ? options : [...options, 'Stay here'] })
+    .catch(() => undefined)
+  if (answer === undefined) return { text: 'No profile picked.' }
+
+  const picked = offered[options.indexOf(answer)] ?? usable.find(p => p.name === answer.trim())
+  if (!picked || picked.name === current) return { text: 'Staying on this profile.' }
+
+  return { text: await copySwitch($, picked.name) }
 }
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'profiles',
-      description: 'See, edit and switch ccm profiles in a pane',
+      description: 'See, edit and switch ccm profiles',
+      argumentHint: '[switch]',
       immediate: true,
     })
 
     return next(e)
   })
 
-  on('command.run', { command: 'profiles' }, async $ => {
+  on('command.run', { command: 'profiles' }, async ($, e) => {
+    await update($, board, b => ({ ...b, touched: [], expanded: [] }))
     await load($)
-    const { isPlaced } = await $.ui.open({ id: PANE, title: 'Profiles', focus: true })
 
-    return { text: isPlaced ? 'Profiles pane opened.' : 'Profiles pane could not be placed.' }
+    return e.args.trim() === 'switch' ? askSwitch($) : openPane($)
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Button, Input } = $.ui.resolve(e)
     const b = await read($, board)
     const profile = b.profiles.find(p => p.name === b.selected)
+    const isWide = e.props.bodyColumns >= 90
+    const margin = e.props.placement === 'full' ? Math.max(0, Math.floor((e.props.bodyColumns - FULL_WIDTH) / 2)) : 0
 
     const section = (p: Profile, key: ListKey, title: string, known: string[], start: string[]) => {
       const kept = p[key]
       const isStrict = key === 'mcp' && p.ownServers.length > 0
-      const ids = [...(kept ?? []), ...known.filter(id => !kept?.includes(id))]
+      const isExpanded = b.expanded.includes(key)
+      const ids = [...known, ...(kept ?? []).filter(id => !known.includes(id))]
+      const shown = ids.filter(id => isExpanded || kept?.includes(id) || b.touched.includes(rowOf(key, id)))
+      const hidden = ids.length - shown.length
 
       return (
-        <Box key={`section-${key}`} flexDirection="column" marginTop={1}>
+        <Box key={`section-${key}`} flexDirection="column">
           <Box flexDirection="row" columnGap={2}>
             <Text bold>{title}</Text>
+            {kept && <Text dimColor>{`${kept.length}/${ids.length}`}</Text>}
             {!kept && (
               <Button key={`choose-${key}`} plain onPress={() => void startList($, p.name, key, isStrict ? [] : start)}>
                 choose
@@ -187,66 +264,101 @@ export const register: Register = on => {
           </Box>
           {!kept && <Text dimColor>{isStrict ? "Only this profile's own servers" : 'Not limited'}</Text>}
           {kept &&
-            ids.map(id => (
+            shown.map(id => (
               <Button
-                key={`${key}-${id}`}
+                key={rowOf(key, id)}
                 plain
                 dimColor={!kept.includes(id)}
                 onPress={() => void toggle($, p.name, key, id)}
               >
-                {`${kept.includes(id) ? '[x]' : '[ ]'} ${id}${known.includes(id) ? '' : ' (not configured)'}`}
+                {`${kept.includes(id) ? '[x]' : '[ ]'} ${id.split('@')[0]}`}
+                <Text dimColor>
+                  {`${id.includes('@') ? ` @${id.split('@')[1]}` : ''}${known.includes(id) ? '' : ' (not configured)'}`}
+                </Text>
               </Button>
             ))}
+          {kept && (hidden > 0 || isExpanded) && (
+            <Button key={`more-${key}`} plain dimColor onPress={() => void expand($, key)}>
+              {isExpanded ? 'show less' : `show ${hidden} more`}
+            </Button>
+          )}
           {key === 'mcp' && isStrict && <Text dimColor>Own: {p.ownServers.join(', ')}</Text>}
         </Box>
       )
     }
 
-    return (
-      <Box flexDirection="column">
-        <Box flexDirection="row" flexWrap="wrap" columnGap={3}>
-          {b.profiles.map(p => (
-            <Button
-              key={`profile-${p.name}`}
-              plain
-              dimColor={p.name !== b.selected}
-              onPress={() => void load($, '', p.name)}
-            >
-              {`${p.name === b.selected ? '› ' : ''}${p.name}${p.name === b.current ? ' (current)' : ''}`}
-            </Button>
-          ))}
+    const list = (
+      <Box flexDirection="column" width={isWide ? LIST_WIDTH : undefined} flexShrink={0}>
+        <Text bold>Profiles</Text>
+        {b.profiles.map(p => (
+          <Button
+            key={`profile-${p.name}`}
+            plain
+            autoFocus={p.name === b.selected ? true : undefined}
+            dimColor={p.name !== b.selected}
+            onPress={() => void select($, p.name)}
+          >
+            {`${p.name === b.selected ? '›' : ' '} ${p.name}${p.name === b.current ? ' (current)' : ''}`}
+          </Button>
+        ))}
+        {!profile?.error && (
+          <Box marginTop={1}>
+            <Input
+              key={`new-${b.profiles.length}`}
+              label="+ new"
+              placeholder="name"
+              submitLabel="create"
+              onSubmit={value => void create($, profile?.name ?? '', value)}
+            />
+          </Box>
+        )}
+      </Box>
+    )
+
+    const detail = (p: Profile) => (
+      <Box flexDirection="column" flexGrow={1} flexShrink={1} rowGap={1}>
+        <Box flexDirection="column">
+          <Text bold color="claude">
+            {p.name}
+          </Text>
+          {p.description !== '' && <Text>{p.description}</Text>}
         </Box>
+        {p.name !== b.current && (
+          <Button
+            key="switch"
+            variant="primary"
+            onPress={press =>
+              void copySwitch($, p.name, press.surface).then(notice => update($, board, now => ({ ...now, notice })))
+            }
+          >
+            Copy switch command
+          </Button>
+        )}
+        <Box flexDirection={isWide ? 'row' : 'column'} columnGap={4} rowGap={1}>
+          {section(p, 'plugins', 'Plugins', b.plugins, b.enabled)}
+          <Box flexDirection="column" rowGap={1} flexShrink={1}>
+            {section(p, 'mcp', 'MCP servers', b.servers, b.servers)}
+            <Box flexDirection="column">
+              <Text bold>Tools</Text>
+              <Text dimColor>{p.tools ? p.tools.join(', ') : 'Not limited'}</Text>
+            </Box>
+          </Box>
+        </Box>
+      </Box>
+    )
+
+    return (
+      <Box flexDirection="column" paddingX={margin}>
         {!b.current && <Text dimColor>This session was started without ccm.</Text>}
         {b.notice !== '' && <Text color="claude">{b.notice}</Text>}
         <Box flexDirection="column" overflowY="scroll">
-          {!profile && <Text dimColor>No profiles yet. Name one below.</Text>}
-          {profile?.error && <Text color="error">Cannot read it: {profile.error}</Text>}
-          {profile && !profile.error && (
-            <Box flexDirection="column">
-              {profile.description !== '' && <Text>{profile.description}</Text>}
-              {profile.name !== b.current && (
-                <Button key="switch" variant="primary" onPress={press => void copySwitch($, profile.name, press.surface)}>
-                  Copy switch command
-                </Button>
-              )}
-              {section(profile, 'plugins', 'Plugins', b.plugins, b.enabled)}
-              {section(profile, 'mcp', 'MCP servers', b.servers, b.servers)}
-              <Box flexDirection="column" marginTop={1}>
-                <Text bold>Tools</Text>
-                <Text dimColor>{profile.tools ? profile.tools.join(', ') : 'Not limited'}</Text>
-              </Box>
-            </Box>
-          )}
+          <Box flexDirection={isWide ? 'row' : 'column'} columnGap={3} rowGap={1}>
+            {list}
+            {!profile && <Text dimColor>No profiles yet. Name one to create it.</Text>}
+            {profile?.error && <Text color="error">Cannot read it: {profile.error}</Text>}
+            {profile && !profile.error && detail(profile)}
+          </Box>
         </Box>
-        {!profile?.error && (
-          <Input
-            key={`new-${b.profiles.length}`}
-            label={profile ? `New from ${profile.name}: ` : 'New: '}
-            placeholder="name"
-            submitLabel="create"
-            onSubmit={value => void create($, profile?.name ?? '', value)}
-          />
-        )}
       </Box>
     )
   })

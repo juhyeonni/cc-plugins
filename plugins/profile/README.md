@@ -13,13 +13,15 @@ ccm research -c      continue the last conversation under it
 ccm -p "..."         any other arguments go to the `minimal` profile
 ```
 
-In a session, `/profiles` opens a pane with every profile. There you can:
+In a session, `/profiles` opens a full-window view of every profile, and Esc closes it. There you can:
 
 - turn plugins and MCP servers on and off; each press saves the file, and it applies from the next start
 - create a profile as a copy of the selected one
 - copy the command that continues this conversation under another profile, to run after `/exit`
 
-The pane does not edit descriptions or tools, and it does not delete profiles. Do that in the file.
+`/profiles switch` skips the view: pick a profile in a dialog and the command is copied. The dialog holds four, so with more than four other profiles the view opens instead.
+
+The view does not edit descriptions or tools, and it does not delete profiles. Do that in the file.
 
 ## Profiles
 
@@ -41,7 +43,7 @@ A key you leave out is not restricted, so `{}` is plain Claude Code. `mcpServers
 - In `tools`, leave in what the kept plugins call, and `ToolSearch` when there are MCP servers.
 - Never put a secret in `mcpServers`.
 - Do not name a profile after a word that could start a prompt: `ccm <word>` reads it as the profile.
-- Keep `profile@juhyeonni` in every profile, or the pane is off there.
+- Keep `profile@juhyeonni` in every profile, or `/profiles` is off there.
 
 ## Install
 
