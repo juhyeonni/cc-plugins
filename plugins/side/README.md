@@ -1,12 +1,12 @@
 # Side Conversations
 
-Ask about the work while Claude keeps doing it. Answers stay in a pane you can keep open, and none of it joins the main conversation.
+Ask about the work while Claude keeps doing it. Answers stay in a pane you can keep open, and join the main conversation only when you send them.
 
 ## Why
 
 In a long session you often need an aside: why a file changed, what a term means, what was decided an hour ago. Asking in the main prompt adds the question and its answer to the context Claude carries for the rest of the task. A new session keeps the context clean but knows nothing about your work.
 
-A side question forks the current session instead: it knows what the session knows, and leaves no trace in it.
+A side question forks the current session instead: it knows what the session knows, and leaves no trace in it unless you send an answer over.
 
 ## Who it is for
 
@@ -15,7 +15,7 @@ A side question forks the current session instead: it knows what the session kno
 
 ## `/side` or `/btw`
 
-`/btw` is built into Claude Code and covers a single quick question well. Both keep the question out of the main conversation, work mid-response, and have no tools.
+`/btw` is built into Claude Code and covers a single quick question well. Both keep the question out of the main conversation by default, work mid-response, and have no tools.
 
 | | `/btw` | `/side` |
 |---|---|---|
@@ -39,6 +39,7 @@ Open the pane with `/side`, or ask right away with `/side <question>`.
 | To | Where you are | Keys |
 |---|---|---|
 | Send a question or follow-up | Pane input | `Enter` |
+| Send the last answer to the main prompt, as a draft | Pane | `Ctrl+X`, then `s` |
 | Go back to the main prompt (the pane stays open) | Pane | `Esc` |
 | Return to the pane | Main prompt | `Ctrl+X`, then `Tab` |
 | Switch threads | Pane, outside the input | `1`–`9` |
@@ -46,9 +47,11 @@ Open the pane with `/side`, or ask right away with `/side <question>`.
 
 New thread (`+`), delete thread (`×`) and delete all (`clear`, without asking) are buttons in the pane. Closing the pane keeps your threads until the session ends.
 
+Sending adds the thread's last question and answer, quoted, after whatever you have typed in the main prompt, and moves the cursor there. Nothing is submitted until you press `Enter` there.
+
 ## How it works
 
-Each question is a `$.model.fork`: the main thread's last request plus your question. A thread's last 12 exchanges are sent along, so follow-ups work. Nothing is added to the main conversation, and threads do not see each other.
+Each question is a `$.model.fork`: the main thread's last request plus your question. A thread's last 12 exchanges are sent along, so follow-ups work. Nothing is added to the main conversation unless you send it, and threads do not see each other.
 
 ## Limits
 
