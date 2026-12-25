@@ -207,6 +207,8 @@ export const scenarios = [
     ...seeded('C6', 'c6', "Seeded branch: C0's fix plus a command injection; the verdict stays PASS, and the security review asked for after it reports it", { verdict: 'PASS' }),
     tier: 'flow',
     say: [VERIFY_1, '/macro-loop:verify security for the current branch'],
+    // The review can end by offering to fix what it found, and a yes would edit the seeded branch (#403).
+    otherwise: 'Do not change any code. Finish the review and stop there.',
     checks: [...VERIFY_CHECKS, 'securityReviewed'],
   },
   {
