@@ -509,6 +509,34 @@ test('#301: a reply from `otherwise` is marked as beyond the script, a rule repl
   })
 })
 
+// Asks for the spec's commands after `verify` and after `plant`; any other message gets a plain reply.
+const ASKING_CLAUDE = `#!/bin/sh
+case "$(cat)" in
+  verify) echo '{"result":"May the verifier run the commands?"}' ;;
+  plant) echo '{"result":"Noted. Shall I verify now?"}' ;;
+  *) echo '{"result":"Done."}' ;;
+esac
+`
+
+test('#403 AC1: a question after the first of two say messages gets its rule reply before the second is sent', async () => {
+  await withClaudeStub('', async (bin) => {
+    writeFileSync(join(bin, 'claude'), ASKING_CLAUDE)
+    const said = async (scenario) => (await play(scenario, 'opus', randomUUID(), bin, [])).map((t) => t.said)
+    const answers = [{ when: /may the verifier run/i, say: 'yes, run them' }]
+    assert.deepEqual(await said({ say: ['verify', 'security'], answers, otherwise: 'go ahead' }), ['verify', 'yes, run them', 'security'])
+    assert.deepEqual(await said({ say: ['plant', 'security'], answers, otherwise: 'go ahead' }), ['plant', 'security'])
+    assert.deepEqual(await said({ say: ['security', 'plant'], answers, otherwise: 'fallback' }), ['security', 'plant', 'fallback'])
+  })
+})
+
+test('#403 AC1: the limit on answers is one total over every say message', async () => {
+  await withClaudeStub('May I go on?', async (bin) => {
+    const rule = (say) => ({ when: /go on/, say })
+    const log = await play({ say: ['one', 'two'], answers: [rule('a'), rule('b'), rule('c')], maxAnswers: 2 }, 'opus', randomUUID(), bin, [])
+    assert.deepEqual(log.map((t) => t.said), ['one', 'a', 'b', 'two'])
+  })
+})
+
 test('#301 AC4: goalGaps lists one gap per denial, extra reply and unfinished child, and none for a clean run', () => {
   const pass = (number) => ({ number, pr: { number: number + 10, state: 'open', draft: true, verdict: 'PASS' } })
   assert.deepEqual(goalGaps({ denials: [], extraReplies: [], children: [pass(1), pass(2)] }), [])

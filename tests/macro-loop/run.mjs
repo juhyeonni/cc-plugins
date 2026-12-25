@@ -307,17 +307,24 @@ export async function play(scenario, model, sessionId, cwd, addDirs, beforeRound
     return r.result ?? ''
   }
   let last = ''
-  for (const text of scenario.say) last = await send(text)
   const used = new Set()
-  for (let i = 0; i < (scenario.maxAnswers ?? MAX_ANSWERS) && asksSomething(last); i++) {
-    const rules = used.size
-    const reply = pickAnswer(scenario, last, used)
-    if (reply == null) break
-    if (reply === scenario.answers?.find((a) => a.round)?.say) await beforeRound?.()
-    const asked = last
-    last = await send(reply)
-    // No rule matched: the run needed a reply the script did not plan for.
-    if (used.size === rules) log.at(-1).extra = asked
+  let answersLeft = scenario.maxAnswers ?? MAX_ANSWERS
+  const answer = async (otherwise) => {
+    for (; answersLeft > 0 && asksSomething(last); answersLeft--) {
+      const rules = used.size
+      const reply = pickAnswer({ ...scenario, otherwise }, last, used)
+      if (reply == null) return
+      if (reply === scenario.answers?.find((a) => a.round)?.say) await beforeRound?.()
+      const asked = last
+      last = await send(reply)
+      // No rule matched: the run needed a reply the script did not plan for.
+      if (used.size === rules) log.at(-1).extra = asked
+    }
+  }
+  for (const [i, text] of scenario.say.entries()) {
+    last = await send(text)
+    // Before the last message only a rule answers: a stray "go ahead" could start what a later message asks for (#403).
+    await answer(i === scenario.say.length - 1 ? scenario.otherwise : undefined)
   }
   return log
 }

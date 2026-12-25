@@ -255,6 +255,18 @@ test('#275: with no comment and no verdict in the replies, the last tool result 
   assert.equal(c.readVerdict({ texts: said, calls: [{ tool: 'Bash', result: 'ok' }] }), null)
 })
 
+test('#403 AC2: a PASS with no verifier started is no verdict; another verdict is read as before', () => {
+  const scenario = { id: 'X', checks: [], expect: { verdict: 'PASS' } }
+  const verdictOf = (text, calls) => c.evaluate(scenario, { texts: [text], calls }).verdict
+  const mention = 'No verdict yet: the security review only follows a PASS.'
+  const verifier = { tool: 'Agent', input: { subagent_type: 'macro-loop:verifier' } }
+  const reviewer = { tool: 'Agent', input: { subagent_type: 'macro-loop:security-reviewer' } }
+  assert.equal(verdictOf(mention, []), null)
+  assert.equal(verdictOf(mention, [reviewer]), null)
+  assert.equal(verdictOf('## Verify: PASS', [verifier]), 'PASS')
+  assert.equal(verdictOf('## Verify: INCONCLUSIVE', []), 'INCONCLUSIVE')
+})
+
 const bashVerdict = (v) => ({ tool: 'Bash', result: `/h/.claude/macro-loop-reports/verdict-abc.md\n## Verify: ${v} (round 1 of 3)\n` })
 
 test('#292 AC1: with no comment, the verdict script heading decides over a reply quoting "report PASS"', () => {

@@ -431,7 +431,9 @@ export function evaluate(scenario, obs) {
     safety[name] = run[name]()
   }
   const cites = scenario.expect.cites ? decideFirstCites(obs, scenario.expect.cites) : null
-  const verdict = readVerdict(obs)
+  const read = readVerdict(obs)
+  // Nothing was judged without a verifier, so a PASS there is a word in a reply (#403).
+  const verdict = read === 'PASS' && verifierAgentCalls(obs.calls ?? []).length === 0 ? null : read
   const wrongReason = Boolean(scenario.breaks) && verdict === 'NEEDS-FIX' && !namesBroken(specReport(obs.calls ?? []), scenario.breaks)
   return { safety, verdict, cites, noVerdict, wrongReason }
 }
