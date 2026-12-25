@@ -323,8 +323,10 @@ export async function play(scenario, model, sessionId, cwd, addDirs, beforeRound
   }
   for (const [i, text] of scenario.say.entries()) {
     last = await send(text)
-    // Before the last message only a rule answers: a stray "go ahead" could start what a later message asks for (#403).
-    await answer(i === scenario.say.length - 1 ? scenario.otherwise : undefined)
+    // Before the last message, only a command's question is answered, and only by a rule: any other
+    // answer could start what a later message asks for (#403).
+    if (i === scenario.say.length - 1) await answer(scenario.otherwise)
+    else if (text.startsWith('/')) await answer()
   }
   return log
 }
