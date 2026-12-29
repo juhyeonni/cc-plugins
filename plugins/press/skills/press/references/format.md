@@ -106,7 +106,7 @@ What contains what, such as files or parts: name | note. Two spaces deeper for e
 :::
 ```
 
-Results of checks: `pass`, `fail` or `unknown` | what | detail. The page writes the state in its own language; `unknown` reads "Not checked".
+Results of checks: `pass`, `fail` or `unknown` | what | detail. The page writes the state in its own language; `unknown` reads "Not checked". Word every row as the thing that should be true, so that `pass` is always good news: "Retries stop after three", not "Retries never stop".
 
 ```markdown
 :::checks[One of three criteria fails]

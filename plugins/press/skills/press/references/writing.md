@@ -1,6 +1,6 @@
 # Writing
 
-The reader is a teammate or a lead who has to decide, or the user who wants the result fast. They read the first screen, then the headings, then what they doubt.
+The reader is a teammate or a lead who has to decide, or the user who wants the result fast. They read the first screen, then the headings, then what they doubt. They were not in this session: they know neither what you looked at nor the names you gave things.
 
 Build the text as a good paper is built, and say it in everyday words. The structure makes it easy to follow; the academic tone would not.
 
@@ -8,17 +8,21 @@ Build the text as a good paper is built, and say it in everyday words. The struc
 
 **Context, content, conclusion, with the conclusion moved to the front.** The page, each section and each paragraph all follow it: why this matters, what was found, what to take away. A reader can stop anywhere, so what they must know comes first.
 
-1. **First screen:** the conclusion, and the decision if there is one. Enough to act on alone. Write it last.
+1. **First screen:** the conclusion, and the decision if there is one. Enough to act on alone. The `summary` says in one sentence what the subject is and why it was looked at. State each fact once on this screen, and use no term or number that only the body explains. Write it last.
 2. **Body:** only the evidence the conclusion stands on. One topic is treated once, in one place.
 3. **`:::details`:** raw material for someone who checks, such as a calculation or a log excerpt. Never put anything there that the decision needs.
 
 **A finding goes claim, evidence, meaning,** like a result in a paper: the answer, the data that shows it, and what follows from it.
 
-> **Claim (heading):** 커넥션 20개가 모두 결제사 응답을 기다렸다
-> **Evidence:** 커넥션 하나를 붙잡는 시간이 12 ms에서 840 ms로 늘었습니다.
+> **Claim:** 커넥션 20개가 모두 결제사 응답을 기다리느라 새 주문을 받지 못했습니다.
+> **Evidence:** 결제사를 호출하는 동안에도 커넥션을 놓지 않아서, 하나를 붙잡는 시간이 12 ms에서 840 ms로 늘었습니다.
 > **Meaning:** 그래서 20개뿐인 풀은 초당 약 24건밖에 처리하지 못했습니다.
 
-**The headings alone tell the whole story.** Where the template asks for fixed names, the first sentence below each one does.
+This is an order for the reasoning, not a mould for every section. Give the finding that matters most the most room, and let a small one be a single paragraph.
+
+**A finding about code says where it is.** In the body, name the file and the function once, linked when there is a link, and say in plain words what goes wrong there and what triggers it. The code itself, the call chain and the fix go in `details`, unless the reader has to judge the code, as in a review.
+
+**A heading is short and says what the section is about.** A subject ("커넥션 고갈") is as good as a claim; use a claim only when it stays short and makes sense before the section is read. The first sentence below the heading gives the finding.
 
 Asked for more detail, add data that supports the conclusion. Leave out how you got there, at any length: the order of the search, failed attempts, the files you opened.
 
@@ -28,7 +32,9 @@ Asked for more detail, add data that supports the conclusion. Leave out how you 
 |---|---|---|
 | One paragraph, one point, stated in its first sentence | three observations in a row | the point, then what supports it |
 | From what the reader knows to what is new, the new part last | "840 ms로 늘어난 것은 커넥션 점유 시간입니다" | "커넥션 점유 시간은 840 ms로 늘었습니다" |
-| One sentence, one point; over about 70 characters in Korean or Japanese, or 25 words in English, split it | "늘었고, 고갈되어, 실패했으며" | three sentences |
+| Join a cause and its effect in one sentence, or with a connective; split only what is unrelated | "호출이 느려졌습니다. 커넥션이 고갈됐습니다." | "호출이 느려져서 커넥션이 고갈됐습니다" |
+| Say why a fact matters; do not leave the link to the reader | "재시도는 세 번입니다. 로그에서 확인했습니다." | "로그를 보니 재시도가 세 번에서 멈춰서, 그 뒤의 주문은 처리되지 않았습니다" |
+| Name a thing by what it is before its number or label | "#12는 호출을 옮깁니다" | "커넥션 고갈을 고친 PR #12는 호출을 트랜잭션 밖으로 옮깁니다" |
 | The action is in the verb | "검토를 진행했습니다" | "검토했습니다" |
 | Say who or what acts | "변경이 이루어졌습니다" | "v2.31이 호출 위치를 바꿨습니다" |
 | One concept, one word, all the way through | 커넥션, 연결, 세션 | 커넥션 |
@@ -46,6 +52,8 @@ Check that "this" and "그것" can only mean one thing.
 - An action has an owner, a date and a result that can be checked. Write "owner needed" when nobody is named; never make up an owner or a date.
 
 ## Show it or say it
+
+Prose is the default. Use a component only when it is understood faster than the sentence it replaces, and not to give every section one.
 
 | The point is | Use |
 |---|---|
@@ -75,14 +83,15 @@ Put a limit next to the claim it limits, and say what the reader can and cannot 
 
 Go through the draft once per line, and fix what fails.
 
-1. Do the first screen and the headings alone say what happened and what to do?
-2. Does every finding have its claim, its evidence and its meaning, in that order?
-3. Does every paragraph make one point, in its first sentence?
-4. Does any sentence hold two points, or run too long? Split it.
+1. Does the first screen alone say what the subject is, what happened and what to do, with no fact twice?
+2. Reading from the top as someone who was not here, is every sentence clear from what came before it? Look for terms, numbers and PR or Issue numbers used before they are explained.
+3. Does every finding have its claim, its evidence and its meaning, and every paragraph one point?
+4. Read each paragraph aloud. Where facts stand in a row with no link, add the link; where a sentence holds unrelated points, split it.
 5. Is every action a verb with someone or something doing it?
 6. Does one concept ever have two names?
 7. Is there a noun chain, a translated phrase or a phrase that fits any paper?
-8. Is there a sentence whose removal changes nothing? Remove it.
+8. Is there a sentence or a component whose removal changes nothing? Remove it.
 9. Is the tone the same throughout: headings plain, body polite?
 10. Is every number and name in your material, and every unverified claim marked?
-11. Is a required section missing, or an empty one left in?
+11. Does every finding about code name its file and function, and can its body be followed without reading code?
+12. Is a required section missing, or an empty one left in?
